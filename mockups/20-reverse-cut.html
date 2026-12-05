@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reverse Cut · Time Travel Tactics</title>
+<style>
+:root{color-scheme:dark;--ink:#f3e8d2;--quiet:#b0aaa0;--line:#3e3a34;--paper:#161715;--amber:#ffd884;--coral:#ff967e;--teal:#8ad7cd;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#10110f;font:14px/1.45 system-ui,sans-serif}
+main{max-width:1500px;margin:auto;padding:0 clamp(16px,4vw,62px) 24px}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:4px}
+button:disabled{opacity:.4;cursor:default}
+header,.section-head,.transport,.readout,.slate,.foot{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{min-height:57px;border-bottom:1px solid var(--line)}
+header a,.eyebrow,.mono,.slate,.frame-tag,.time,.transport,.diagram small,.foot{font:11px/1.35 var(--mono);letter-spacing:.09em;text-transform:uppercase}
+header b{font-weight:400;color:var(--amber)}
+.intro{padding:30px 0 24px;display:flex;justify-content:space-between;align-items:end;gap:24px}
+.eyebrow{color:var(--amber)}
+h1,h2,h3,p{margin:0}
+h1{font:clamp(52px,7.8vw,112px)/.9 Georgia,serif;letter-spacing:-.079em}
+h1 i{font-weight:400}
+.intro p{max-width:300px;color:var(--quiet);font-size:15px;padding-bottom:2px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,31%);border:1px solid var(--line);background:var(--paper)}
+.viewer{min-width:0;border-right:1px solid var(--line)}
+.slate{padding:12px 15px;border-bottom:1px solid var(--line);color:var(--quiet)}
+.slate strong{color:var(--ink);font-weight:400}
+.slate .led{display:inline-block;width:7px;height:7px;margin-right:8px;background:var(--coral);border-radius:50%}
+.monitor{position:relative;isolation:isolate;background:#151f24;overflow:hidden}
+.monitor svg{width:100%;display:block}
+.monitor .stamp{position:absolute;left:15px;bottom:12px;margin:0;padding:7px 9px;background:#0e1519e8;color:#a9c4c2;pointer-events:none}
+.monitor .corner{position:absolute;top:12px;left:15px;color:#e2dbc8}
+.transport{padding:9px 13px;min-height:50px;justify-content:flex-start;border-top:1px solid var(--line)}
+.transport button{background:#22231e;border:1px solid #4f4b3f;min-width:32px;min-height:31px;padding:5px 8px}
+.transport button:not(:disabled):hover{border-color:var(--amber)}
+.transport input{flex:1;min-width:40px;accent-color:var(--amber);cursor:pointer}
+.transport output{min-width:47px;text-align:right}
+.inspector{display:flex;flex-direction:column;padding:clamp(16px,2.2vw,30px);gap:15px}
+.inspector h2{font:clamp(30px,3.2vw,54px)/.97 Georgia,serif;letter-spacing:-.05em;text-wrap:balance}
+.inspector p{color:var(--quiet)}
+.readout{border-block:1px solid var(--line);padding:10px 0;justify-content:flex-start}
+.readout div{flex:1;min-width:0}
+.readout div+div{border-left:1px solid var(--line);padding-left:11px}
+.readout small{display:block;color:var(--quiet);font-size:9px}
+.readout b{display:block;font:25px/1.26 var(--mono)}
+.readout div:first-child b{color:var(--coral)}
+.diagram{margin-top:auto}
+.diagram h3{font:11px/1.4 var(--mono);letter-spacing:.07em;text-transform:uppercase;margin-bottom:9px}
+.track{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+.track span{position:relative;padding:4px 0 4px;text-align:center;border-top:2px solid #70674f;color:var(--quiet);font:11px var(--mono)}
+.track .erased{background:repeating-linear-gradient(135deg,#432c24 0 3px,#26211d 3px 6px);border-color:var(--coral);color:var(--ink)}
+.track .live{background:#45391f;border-color:var(--amber);color:var(--amber)}
+.track .edge:before{content:"▾";position:absolute;top:-12px;left:calc(50% - 3px);color:var(--coral)}
+.diagram small{display:block;color:var(--quiet);margin-top:6px;letter-spacing:.025em;font-size:9px;text-transform:none}
+.reel{margin-top:23px}
+.section-head{margin-bottom:8px}
+.section-head h2{font:22px/1.1 Georgia,serif}
+.section-head p{color:var(--quiet);font-size:12px}
+.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);background:#191a17}
+.frame{padding:9px 9px 10px;text-align:left;min-width:0}
+.frame+.frame{border-left:1px solid var(--line)}
+.frame:hover{background:#27261e}
+.frame[aria-current=true]{box-shadow:inset 0 0 0 1px var(--amber);background:#2c2518}
+.frame-tag{display:flex;justify-content:space-between;gap:5px;color:var(--quiet);padding:0 2px 7px}
+.frame[aria-current=true] .frame-tag{color:var(--amber)}
+.thumb{display:block;background:#1a252b;overflow:hidden}
+.thumb svg{display:block;width:100%}
+.frame b{display:block;margin:6px 2px 0;font-weight:600}
+.foot{color:var(--quiet);letter-spacing:.025em;text-transform:none;align-items:flex-start;padding-top:15px}
+@media(max-width:820px){.workspace{grid-template-columns:1fr}.viewer{border-right:0}.inspector{border-top:1px solid var(--line)}.intro{align-items:start}.intro p{max-width:230px}.diagram{max-width:480px}}
+@media(max-width:480px){.intro{display:block}.intro p{margin-top:12px;max-width:290px}.monitor .stamp{bottom:6px;left:6px;font-size:8px}.monitor .corner{display:none}.frame-tag{display:block;font-size:9px}.frame-tag span{display:block}.frame b{font-size:11px}.slate{letter-spacing:.02em}.foot{display:block}}
+</style>
+</head>
+<body>
+<main>
+<header><a href="index.html">← Tactics mockups</a><b>Combat review concept</b></header>
+<section class="intro" aria-labelledby="title">
+  <h1 id="title">Reverse <i>Cut</i></h1>
+  <p>Follow one inverted shot across three rounds. The camera stays fixed as world time runs backward.</p>
+</section>
+<section class="workspace" aria-label="Combat playback">
+  <div class="viewer">
+    <div class="slate"><strong><span class="led"></span>Central concourse</strong><span id="monitor-slate"></span></div>
+    <div class="monitor">
+      <div id="art"></div>
+      <span class="corner mono">Sector (2, 0)–(11, 6)</span>
+      <span class="stamp mono">Fixed world view</span>
+    </div>
+    <div class="transport">
+      <button type="button" id="prev" aria-label="Previous cut">◀</button>
+      <button type="button" id="play" aria-pressed="false">▶ Play</button>
+      <button type="button" id="next" aria-label="Next cut">▶</button>
+      <input type="range" id="scrub" aria-label="Cut" min="0" max="2" value="1">
+      <output id="count" for="scrub"></output>
+    </div>
+  </div>
+  <aside class="inspector" aria-label="Shot analysis">
+    <div class="eyebrow" id="phase"></div>
+    <div aria-live="polite">
+      <h2 id="headline"></h2>
+      <p id="detail" style="margin-top:11px"></p>
+    </div>
+    <div class="readout mono">
+      <div><small>Rook</small><b id="rook-time"></b></div>
+      <div><small>Juno live</small><b id="juno-time"></b></div>
+      <div><small>Meta-turn</small><b id="meta"></b></div>
+    </div>
+    <section class="diagram" aria-labelledby="track-label">
+      <h3 id="track-label">Juno · personal indices →</h3>
+      <div class="track" id="track"></div>
+      <small id="track-note"></small>
+    </section>
+  </aside>
+</section>
+<section class="reel" aria-labelledby="reel-title">
+  <div class="section-head"><h2 id="reel-title">Contact sheet</h2><p>← → to step</p></div>
+  <div class="frames" id="frames"></div>
+</section>
+<footer class="foot">
+  <p>For this combat study, Rook holds at m17, then moves and fires in the same round at m18. The shot resolves at the arrival world turn. The front takes its first two steps on the following round.</p>
+  <a href="../docs/time-travel-tactics-design-doc.md#death-and-fronts">Combat rules ↗</a>
+</footer>
+</main>
+<script>
+const cuts = [
+  {
+    phase:"Before", m:17, t:8, junoT:7, title:"One turn apart", short:"Separate presents",
+    detail:"Rook is moving toward earlier world turns. Juno’s live body is already at t7, one world turn away from Rook. Their live bodies cannot trade shots across that gap.",
+    front:null, live:17, rookP:17, rookX:5
+  },
+  {
+    phase:"Action", m:18, t:7, junoT:8, title:"A shot into history", short:"Historical body hit",
+    detail:"Rook returns to t7 and hits Juno’s recorded p8. Juno’s p7 shares the tile and survives. Juno’s live body has advanced to t8. The hit starts an erasure front at p8, ten indices behind his live p18.",
+    front:8, live:18, rookP:18, rookX:4
+  },
+  {
+    phase:"After", m:19, t:6, junoT:9, title:"The front follows Juno", short:"Erasure advances",
+    detail:"The front advances two personal indices to Juno’s p10 at t5. Rook is now at t6, while Juno’s live p19 is at t9. The gap has closed to nine meta-turns if Juno keeps acting.",
+    front:10, live:19, rookP:19, rookX:4
+  }
+];
+
+const $ = id => document.getElementById(id);
+const compact = matchMedia("(max-width: 480px)");
+const walls = new Set(["4,1","3,2","9,3","5,4","3,6","5,6","6,6"]);
+const coral = "#ff967e";
+const amber = "#ffd884";
+const point = (x,y,z=0) => [75+x*57+y*27,105-x*4+y*33-z];
+const coords = points => points.map(p=>p.join(",")).join(" ");
+const poly = (points, attrs) => '<polygon points="'+coords(points)+'" '+attrs+'/>';
+const line = (a,b,attrs) => '<path d="M'+a.join(" ")+'L'+b.join(" ")+'" '+attrs+'/>';
+const txt = (x,y,value,attrs="") => '<text x="'+x+'" y="'+y+'" '+attrs+'>'+value+'</text>';
+const tile = (x,y,z=0) => [point(x,y,z),point(x+1,y,z),point(x+1,y+1,z),point(x,y+1,z)];
+
+function body(x,y,color,variant,faceLeft=false) {
+  const [sx,sy]=point(x+.5,y+.5);
+  const ghost = variant==="echo";
+  return '<g transform="translate('+sx+' '+sy+')'+(faceLeft?' scale(-1 1)':'')+'" stroke="'+color+'" stroke-width="1.2" stroke-linejoin="round">'+
+    '<ellipse cy="2" rx="18" ry="6" fill="#101b20" stroke-dasharray="'+(ghost?"2 4":"0")+'"/>'+
+    '<path d="M-9 -21L-5 -37L5 -37L10 -24L6 -17L10 -3L4 -2L0 -15L-3 -2L-9 -2L-6 -19Z" fill="'+(ghost?"#29404a":color)+'"/>'+
+    '<path d="M-6 -42L-3 -47L4 -47L8 -42L5 -37L-4 -37Z" fill="'+(ghost?"#182730":"#f1ddd0")+'"/>'+
+    '<path d="M-5 -41H6M-5 -23L5 -20" stroke="#202733"/>'+
+    '<path d="M5 -31L11 -27L20 -27M-6 -32L-11 -25L-8 -21" fill="none" stroke-width="2.5"/>'+
+    '</g>';
+}
+
+function tag(x,y,value,color,offsetX=0,offsetY=0) {
+  const [px,py]=point(x+.5,y+.5,50);
+  const w=value.length*7+16;
+  const sx=px+offsetX-w/2, sy=py-19+offsetY;
+  return '<g>'+line([px,py],[px+offsetX,sy+19],'stroke="'+color+'" opacity=".65"')+
+    '<rect x="'+sx+'" y="'+sy+'" width="'+w+'" height="19" rx="2" fill="#10171b" stroke="'+color+'" stroke-width=".8"/>'+
+    txt(sx+8,sy+13,value,'fill="'+color+'" font-size="11"')+'</g>';
+}
+
+function art(index, uid, miniature=false) {
+  const cut=cuts[index];
+  const floorId="v"+uid, glowId="g"+uid, grainId="n"+uid;
+  const view=miniature?"224 102 520 157":compact.matches?"132 69 670 262":"0 0 930 360";
+  const sceneTitle = ["Rook at t8; Juno’s live body is at t7.", "Rook at t7 hits Juno’s recorded p8. Juno’s live body is at t8.", "Rook at t6; Juno’s p9 is erased and the front is at t5."][index];
+  let image='<svg viewBox="'+view+'" '+(miniature?'aria-hidden="true"':'role="img" aria-label="'+sceneTitle+'"')+' xmlns="http://www.w3.org/2000/svg" font-family="monospace">'+
+    '<defs><radialGradient id="'+floorId+'"><stop stop-color="#45626a"/><stop offset=".67" stop-color="#23353d"/><stop offset="1" stop-color="#131e24"/></radialGradient>'+
+    '<radialGradient id="'+glowId+'"><stop stop-color="#ffb66a" stop-opacity=".88"/><stop offset="1" stop-color="#ffb66a" stop-opacity="0"/></radialGradient>'+
+    '<filter id="'+grainId+'"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/></filter></defs>'+
+    '<rect width="930" height="360" fill="#152126"/><path d="M0 77L680 25L930 211L930 360H0Z" fill="#192a31"/>'+
+    '<path d="M0 93L683 39L930 228M0 107L687 52L930 241M0 326L930 275M0 342L930 291" fill="none" stroke="#59717a" opacity=".23"/>'+
+    poly([[41,106],[674,62],[884,267],[214,326]],'fill="#0f191d" stroke="#0b1518" stroke-width="12"')+
+    poly([point(-.2,-.2),point(10.2,-.2),point(10.2,7.2),point(-.2,7.2)],'fill="url(#'+floorId+')" stroke="#739191" stroke-width="1"');
+  for(let y=0;y<7;y++) {
+    for(let x=0;x<10;x++) {
+      const [cx,cy]=point(x+.5,y+.5);
+      const intensity=.045+((x*37+y*71)%9)*.009;
+      image+=poly(tile(x,y),'fill="'+((x*13+y*5)%4===0?"#03090c":"#a2b3a4")+'" fill-opacity="'+intensity+'" stroke="#76918e" stroke-opacity=".3" stroke-width=".65"');
+      image+='<circle cx="'+cx+'" cy="'+cy+'" r=".9" fill="#a8c8bc" opacity=".32"/>';
+    }
+  }
+  image+=line(point(.1,3.77),point(9.8,3.77),'stroke="#b5a570" opacity=".4" stroke-dasharray="11 5"')+
+    line(point(.1,4.17),point(9.8,4.17),'stroke="#b5a570" opacity=".4" stroke-dasharray="11 5"');
+  for(let x=0;x<10;x++) {
+    const [a,b]=point(x+.45,7.43);
+    image+=txt(a,b,String(x+2).padStart(2,"0"),'fill="#879d9b" font-size="8"');
+  }
+  for(let y=0;y<7;y++) {
+    const [a,b]=point(-.52,y+.6);
+    image+=txt(a,b,String(y).padStart(2,"0"),'fill="#879d9b" font-size="8"');
+  }
+  const [mx,my]=point(6.5,4.5);
+  image+='<g transform="translate('+mx+' '+my+')"><ellipse rx="24" ry="14" fill="#91b0a0" fill-opacity=".11" stroke="#9bb9ad" opacity=".65"/>'+
+    '<ellipse rx="17" ry="10" fill="none" stroke="#a7c7b9" stroke-dasharray="2 4"/><path d="M-31 0H31M0-19V19" stroke="#a7c7b9" opacity=".46"/></g>';
+  for(let y=0;y<7;y++) {
+    for(let x=0;x<10;x++) {
+      if(!walls.has((x+2)+","+y)) continue;
+      const [a,b,c,d]=tile(x,y), [aa,bb,cc,dd]=tile(x,y,25);
+      image+=poly(tile(x+.12,y+.17),'fill="#101919" opacity=".55"')+
+        poly([dd,cc,c,d],'fill="#26353b" stroke="#131c1f"')+
+        poly([bb,cc,c,b],'fill="#131e24" stroke="#111b20"')+
+        poly([aa,bb,cc,dd],'fill="#687474" stroke="#98a6a0" stroke-width=".6"')+
+        line(dd,cc,'stroke="#c5b183" stroke-width="2" opacity=".55"')+
+        line([dd[0]+5,dd[1]+6],[cc[0]-5,cc[1]+6],'stroke="#857c66" opacity=".55" stroke-dasharray="6 4"')+
+        line(aa,d,'stroke="#93aaa0" opacity=".25"');
+    }
+  }
+
+  image+=poly(tile(cut.rookX,2),'fill="'+coral+'" fill-opacity=".12" stroke="'+coral+'" stroke-opacity=".7"')+
+    body(cut.rookX,2,coral,"solid",index===1);
+  if(index===1) {
+    const muzzle=point(cut.rookX+.5,2.5,27), target=point(2.5,4.5,22);
+    muzzle[0]-=19;
+    image+='<ellipse cx="'+target[0]+'" cy="'+target[1]+'" rx="95" ry="49" fill="url(#'+glowId+')" opacity=".55"/>'+
+      line(muzzle,target,'stroke="#ff9a59" stroke-opacity=".23" stroke-width="19"')+
+      line(muzzle,target,'stroke="#ffb36a" stroke-opacity=".66" stroke-width="6"')+
+      line(muzzle,target,'stroke="#fff4c7" stroke-width="2"')+
+      body(2,4,amber,"echo")+
+      '<path d="M'+target[0]+' '+(target[1]-16)+'v32m-19-16h38m-11-8l-16 16m0-16l16 16" stroke="#ffe0a1" stroke-width="1.4"/>';
+    if(!miniature) image+=tag(2,4,"JUNO p7 / p8 HIT",amber,-38,7);
+  }
+  if(index===2) {
+    image+=poly(tile(2,3),'fill="'+coral+'" fill-opacity=".13" stroke="'+coral+'" stroke-dasharray="3 4"')+
+      line(point(2.13,3.13),point(2.87,3.87),'stroke="'+coral+'" stroke-width="2"')+
+      line(point(2.13,3.87),point(2.87,3.13),'stroke="'+coral+'" stroke-width="2"')+
+      body(5,4,amber,"echo");
+    if(!miniature) image+=tag(2,3,"JUNO p9 · ERASED",coral,-15,8)+tag(5,4,"JUNO p16",amber,13,11);
+  }
+  if(!miniature) image+=tag(cut.rookX,2,"ROOK p"+cut.rookP,coral,21,0);
+  image+='<path d="M15 41V18H39M891 18H915V41M15 317V342H39M891 342H915V317" fill="none" stroke="#b5b19c" opacity=".51"/>'+
+    '<rect width="930" height="360" opacity=".12" filter="url(#'+grainId+')" style="mix-blend-mode:soft-light" pointer-events="none"/></svg>';
+  return image;
+}
+
+let index=1;
+let timer=null;
+$("frames").innerHTML=cuts.map((cut,i)=>
+  '<button type="button" class="frame" data-cut="'+i+'"><span class="frame-tag">'+cut.phase+
+  '<span>M'+cut.m+' / t'+cut.t+'</span></span><span class="thumb">'+art(i,"thumb"+i,true)+'</span><b>'+cut.short+'</b></button>'
+).join("");
+
+function select(value) {
+  index=Math.max(0,Math.min(cuts.length-1,value));
+  const cut=cuts[index];
+  $("art").innerHTML=art(index,"main");
+  $("monitor-slate").textContent="Focus t"+cut.t+" · Rook ←";
+  $("rook-time").textContent="t"+cut.t+" ←";
+  $("juno-time").textContent="t"+cut.junoT+" →";
+  $("meta").textContent="m"+cut.m;
+  $("phase").textContent=cut.phase;
+  $("headline").textContent=cut.title;
+  $("detail").textContent=cut.detail;
+  $("scrub").value=index;
+  $("scrub").setAttribute("aria-valuetext",cut.phase+", meta-turn "+cut.m);
+  $("count").value="0"+(index+1)+" / 03";
+  $("prev").disabled=index===0;
+  $("next").disabled=index===2;
+  const marks=[7,8,9,10,16,cut.live];
+  $("track").innerHTML=marks.map((p,i)=>{
+    const erased=cut.front!==null && p>=8 && p<=cut.front;
+    const classes=[p===cut.live?"live":"",erased?"erased":"",p===cut.front?"edge":""].join(" ");
+    const label=p===cut.live?"live":erased?"erased":"recorded";
+    return '<span class="'+classes+'" aria-label="p'+p+' '+label+'">'+(i>0 && p-marks[i-1]>1?"… ":"")+'p'+p+'</span>';
+  }).join("");
+  $("track-note").textContent=cut.front===null?"No erasure front. Amber marks the live body.":
+    "Front at p"+cut.front+" (t"+(cut.front===8?7:5)+") · "+(cut.live-cut.front)+" to live p"+cut.live;
+  for(const button of document.querySelectorAll("[data-cut]")){
+    button.setAttribute("aria-current",String(+button.dataset.cut===index));
+  }
+}
+function stop() {
+  clearInterval(timer);
+  timer=null;
+  $("play").textContent="▶ Play";
+  $("play").setAttribute("aria-pressed","false");
+}
+function seek(i) { stop();select(i); }
+$("prev").onclick=()=>seek(index-1);
+$("next").onclick=()=>seek(index+1);
+$("scrub").oninput=event=>seek(+event.target.value);
+$("frames").onclick=event=>{
+  const button=event.target.closest("[data-cut]");
+  if(button) seek(+button.dataset.cut);
+};
+$("play").onclick=()=>{
+  if(timer!==null){stop();return;}
+  if(index===2) select(0);
+  $("play").textContent="Ⅱ Pause";
+  $("play").setAttribute("aria-pressed","true");
+  timer=setInterval(()=>{
+    select(index+1);
+    if(index===2) stop();
+  },1700);
+};
+document.addEventListener("keydown",event=>{
+  if(event.target.closest("input,button,a")) return;
+  if(event.key==="ArrowLeft") seek(index-1);
+  if(event.key==="ArrowRight") seek(index+1);
+});
+compact.addEventListener("change",()=>{ $("art").innerHTML=art(index,"main"); });
+select(index);
+</script>
+</body>
+</html>

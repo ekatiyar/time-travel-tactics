@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Parallax Yard · Time Travel Tactics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#142027;color:#edf0de;font:15px/1.4 "Arial",sans-serif}main{max-width:1620px;margin:auto;padding:0 3.5vw 24px}button,a{color:inherit;font:inherit}button{cursor:pointer}a{text-decoration:none}a:hover{text-decoration:underline}button:focus-visible,a:focus-visible{outline:3px solid #ffbb7e;outline-offset:3px}.mono,header,.hud,.under,.mode,.eyebrow,.dial button,.cap{font:11px/1.4 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase}header{padding:16px 0;display:flex;justify-content:space-between;border-bottom:1px solid #566268;color:#d9e3cf}.mast{display:flex;align-items:end;justify-content:space-between;gap:20px;margin:24px 0 18px}.eyebrow{color:#efab7e;font-weight:bold}h1{font:italic 800 clamp(48px,6.3vw,94px)/.98 "Arial",sans-serif;letter-spacing:-.085em;margin:5px 0 0}.mast p{margin:0;max-width:31ch;color:#c8d5cf}.console{display:grid;grid-template-columns:minmax(0,3fr) minmax(245px,1fr);background:#20323a;border:1px solid #64716d}.viewer{min-width:0}.hud,.under{display:flex;align-items:center;justify-content:space-between;padding:11px 15px;gap:10px;background:#1b2a32}.hud b{color:#ffae80}.stage{position:relative;overflow:hidden}.stage canvas{width:100%;height:clamp(330px,34vw,540px);display:block}.glass{position:absolute;inset:17px;pointer-events:none;border:1px solid #fff2}.glass:before,.glass:after{content:"";position:absolute;top:50%;width:12px;border-top:1px solid #fff9}.glass:after{right:0}.dial{display:flex;gap:4px}.dial button,.actions button{border:1px solid #87968b;background:#263940;padding:7px 12px}.dial button:hover,.actions button:hover{background:#344951}.side{padding:18px;border-left:1px solid #64716d;display:flex;flex-direction:column;justify-content:center;gap:9px}.side h2{margin:0;letter-spacing:-.05em;font-size:30px}.side p{font-size:14px;color:#d4dfdb;margin:0 0 8px}.map{width:100%;display:block;background:#172a32}#mission{color:#f6c395;border-left:2px solid #f6c395;padding-left:7px;font-size:10px}.cap{display:flex;justify-content:space-between;color:#b7c8ba;gap:5px}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{font-size:13px}.actions button[aria-pressed=true]{background:#dbedbb;color:#13282e;border-color:#dbedbb}.lower{display:grid;grid-template-columns:1fr 1fr 1fr;border-top:2px solid #a9bba7;margin-top:17px}.lower article{padding:14px 16px 5px 0}.lower p{margin:5px 0;color:#c6d0c9;font-size:14px}.under span{color:#cbd8cd} @media(max-width:800px){main{padding:0 12px 16px}.console{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid #64716d;display:grid;grid-template-columns:minmax(120px,1fr) 1.2fr}.side .cap,.side .map{grid-column:1}.side .actions,.side h2,.side .copy{grid-column:2}.side .map{grid-row:2/6}.side h2{grid-row:2}.side .copy{grid-row:3}.mast{align-items:start;flex-direction:column;gap:10px}.mast p{max-width:none}.lower{grid-template-columns:1fr}.stage canvas{height:350px}.hud,.under{padding:9px;font-size:9px}.dial button{padding:7px}.side{gap:7px;padding:10px}.side h2{font-size:21px}.lower article{padding:10px 0 0}}@media(max-width:460px){.under{flex-wrap:wrap}.side{display:flex;align-items:flex-start}.side .map{max-height:130px}.side .cap{width:100%}}
+</style></head><body><main>
+<header><span>Time Travel Tactics / Field view</span><a href="index.html">← Gallery</a></header>
+<div class="mast"><div><div class="eyebrow">Rook · Bootstrap · Round 17</div><h1>Parallax Yard</h1></div><p>Stand inside your live body. Look across the yard to find an earlier version of yourself.</p></div>
+<section class="console"><div class="viewer"><div class="hud"><b id="clock"></b><span id="heading"></span><span id="mode"></span></div><div class="stage"><canvas id="scene" role="img" aria-label="First-person view of the board and bodies in the selected world turn"></canvas><div class="glass"></div></div><div class="under"><span>Walls cut away toward the tracked body</span><div class="dial"><button id="left" aria-label="Look left">↶ Look left</button><button id="center">Face body</button><button id="right" aria-label="Look right">Look right ↷</button></div></div></div>
+<aside class="side"><div class="cap"><span>Overhead locator</span><span id="loc"></span></div><svg id="map" viewBox="0 0 256 144" class="map" aria-label="Player location and viewing direction on the tactical grid"></svg><div id="mission" class="mono"></div><h2 id="title"></h2><p class="copy" id="details"></p><div class="actions" id="options"></div></aside></section>
+<section class="lower"><article><div class="eyebrow">01 / Locate</div><p>Rook’s p8 and p17 both exist at t8. Each figure occupies a real tile at that world turn.</p></article><article><div class="eyebrow">02 / Rehearse</div><p>Step west in preview to see the bodies already at t7. Invert instead to keep the same view of t8 and reverse travel.</p></article><article><div class="eyebrow">03 / Inspect</div><p>Combat study marks a recorded body at your world turn and shows how a hit there would travel forward through its owner’s actions.</p></article></section></main>
+<script src="shared/fixture.js"></script><script>
+const $=id=>document.getElementById(id),canvas=$('scene'),ctx=canvas.getContext('2d');
+const people={C:['Rook','#ff846e'],A:['Juno','#ffd16b'],T:['Ash','#68e4d6'],P:['Mira','#c4adff']};
+const modes={
+ live:['Live view','Two Rooks at t8','Your live body is p17 at (8, 2). Across the yard, your recorded p8 still stands at (4, 4). Both carry the same colour.'],
+ west:['Step west','Arrive at t7','Preview p18 at (7, 2). Juno’s live p17 currently stands on the tile directly south. Other players still choose in private.'],
+ invert:['Invert','Turn time around','Preview p18 at (8, 2), sharing t8 with p17. Your next move would go to t9. Turning your view left or right keeps that choice intact.'],
+ combat:['Combat study','A body in history','At t8, Ash’s p8 stands at (13, 1) while their live p17 is at t7. A hit on p8 would start erasure nine personal indices behind their present.']
+};
+const controls=Object.entries(modes).map(([id,v])=>'<button data-id="'+id+'">'+v[0]+'</button>').join('');$('options').innerHTML=controls;
+let mode='live',angle=0;
+const camera=()=>mode==='west'?[7.5,2.5]:[8.5,2.5];
+const turn=()=>mode==='west'?7:8;
+const target=()=>mode==='combat'?[13.5,1.5]:mode==='west'?[7.5,3.5]:[4.5,4.5];
+function face(){const [x,y]=camera(),[a,b]=target();angle=Math.atan2(b-y,a-x);draw();}
+function polygon(points,fill,stroke){if(points.length<3)return;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=.7;ctx.strokeStyle=stroke;ctx.stroke();}}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(devicePixelRatio,2);canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);ctx.scale(scale,scale);
+ const [cx,cy]=camera(),cos=Math.cos(angle),sin=Math.sin(angle),f=Math.min(w*.77,h*1.38),sky=h*.49,eye=.78;
+ function space([x,y,z]){const dx=x-cx,dy=y-cy;return [-dx*sin+dy*cos,z-eye,dx*cos+dy*sin];}
+ function screen([u,v,d]){return [w/2+u/d*f,sky-v/d*f];}
+ function projectPoly(points){const pts=points.map(space),out=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];if(a[2]>=.09)out.push(a);if((a[2]>=.09)!==(b[2]>=.09)){const k=(.09-a[2])/(b[2]-a[2]);out.push(a.map((n,j)=>n+(b[j]-n)*k));}}return out.map(screen);}
+ const grad=ctx.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#52688b');grad.addColorStop(.33,'#e79581');grad.addColorStop(.56,'#faca96');grad.addColorStop(1,'#334559');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
+ const sunX=w*(.66+.24*Math.sin(angle-1));ctx.fillStyle='#ffe4a8';ctx.beginPath();ctx.arc(sunX,sky*.35,h*.115,0,Math.PI*2);ctx.fill();
+ for(let layer=0;layer<2;layer++){const stride=layer?26:39,shift=Math.round(angle*70);ctx.fillStyle=layer?'#8b7e87':'#bb9497';for(let i=-25;i<w/stride+25;i++){const tower=7+Math.abs(Math.sin(i*4.39+layer))*sky*.24,x=i*stride-(shift%stride);ctx.fillRect(x,sky-tower,stride*.78,tower+10);if(i%5===0)ctx.fillRect(x+stride*.2,sky-tower-18,2,18);}}
+ ctx.fillStyle='#687982';ctx.fillRect(0,sky,w,h-sky);
+ for(let y=0;y<FIX.h;y++)for(let x=0;x<FIX.w;x++){const quad=[[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]];polygon(projectPoly(quad),(x+y)%2?'#809296':'#8d9e9c','#536b75');}
+ const surfaces=[];
+ function surface(points,fill,stroke,decor){const d=points.reduce((n,p)=>n+space(p)[2],0)/points.length;surfaces.push({d,paint:()=>{polygon(projectPoly(points),fill,stroke);if(decor)decor();}});}
+ function box(x,y,sx,sy,base,top,shades){const vs=[[x,y],[x+sx,y],[x+sx,y+sy],[x,y+sy]];for(let i=0;i<4;i++){const a=vs[i],b=vs[(i+1)%4];if((b[0]-a[0])*(cy-a[1])-(b[1]-a[1])*(cx-a[0])>=0)continue;surface([[...a,base],[...b,base],[...b,top],[...a,top]],shades[i],null,()=>{
+ if(top-base<.9)return;
+ const at=(k,z)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,z];
+ for(let j=0;j<4;j++){const k=.09+j*.21;polygon(projectPoly([at(k,top-.27),at(k+.14,top-.27),at(k+.14,top-.36),at(k,top-.36)]),j===2?'#f5c78a':'#515768');}
+ polygon(projectPoly([at(.08,.32),at(.16,.32),at(.16,.18),at(.08,.18)]),'#ffcb8d');
+ polygon(projectPoly([at(.51,.12),at(.52,.12),at(.52,top-.41),at(.51,top-.41)]),'#967e79');
+ });}surface(vs.map(p=>[...p,top]),shades[4]);}
+ const [tx,ty]=target();
+ function crossesSight(x,y){
+   for(let i=1;i<45;i++){const k=i/45;if(Math.floor(cx+(tx-cx)*k)===x&&Math.floor(cy+(ty-cy)*k)===y)return true;}
+   return false;
+ }
+ for(const [x,y] of FIX.walls){const cut=crossesSight(x,y),ht=cut?.28:1.05+((x*5+y*3)%5)*.26;polygon(projectPoly([[x,y,0],[x+1,y,0],[x+1.62,y+1.34,0],[x+.62,y+1.34,0]]),'#617981');
+ box(x,y,1,1,0,ht,['#9b675c','#cf9276','#b37d6c','#735f65','#f0be94']);box(x-.035,y-.035,1.07,1.07,ht-.1,ht,['#d3a28c','#e4b197','#b08b81','#ac8b83','#f6c8a0']);
+ if(!cut&&(x+y)%3!==0)box(x+.13,y+.15,.32,.56,ht,ht+.27,['#a79489','#daafa0','#b79991','#978b8e','#f0cbb3']);
+ if(cut)continue;
+ for(const height of [.28,.65]){box(x-.012,y+.09,.025,.82,height,height+.05,['#526476','#435267','#435267','#485565','#82929b']);box(x+.09,y+1-.012,.82,.025,height,height+.05,['#526476','#435267','#566174','#485565','#889199']);}
+ }
+ const stackMap=new Map();for(const b of FIX.bodies.filter(b=>b.t===turn())){if(b.x+.5===cx&&b.y+.5===cy)continue;const key=b.x+','+b.y;stackMap.set(key,[...(stackMap.get(key)||[]),b]);}
+ for(const stack of stackMap.values()){
+ const b=stack.at(-1),p=space([b.x+.5,b.y+.5,0]),d=p[2];if(d<.18)continue;const [sx,sy]=screen(p),u=f/d*.62,highlight=b.x+.5===target()[0]&&b.y+.5===target()[1];
+ surfaces.push({d,paint:()=>{ctx.save();ctx.translate(sx,sy);ctx.fillStyle='#334754';ctx.beginPath();ctx.ellipse(u*.1,0,u*.31,u*.072,0,0,Math.PI*2);ctx.fill();const c=people[b.color][1];polygon([[-.22,0],[-.14,-.65],[.12,-.69],[.22,0],[.07,-.01],[0,-.32],[-.08,0]].map(([x,y])=>[x*u,y*u]),'#283c4a');polygon([[-.27,-.37],[-.2,-.83],[-.09,-.92],[.13,-.92],[.23,-.8],[.25,-.46],[.08,-.49],[.13,-.63],[-.05,-.55],[-.14,-.38]].map(([x,y])=>[x*u,y*u]),c);ctx.fillStyle='#243442';ctx.fillRect(-u*.115,-u*1.09,u*.235,u*.22);ctx.fillStyle=c;ctx.fillRect(-u*.09,-u*1.04,u*.19,u*.045);
+ const tag=people[b.color][0].toUpperCase()+' / p'+stack.map(i=>i.p).join('·');const size=Math.max(10,Math.min(15,w*.017));ctx.font='bold '+size+'px monospace';const tw=ctx.measureText(tag).width+14,ty=-u*1.12-20;ctx.fillStyle=highlight?'#e2efc3':'#25353d';ctx.fillRect(-tw/2,ty,tw,20);ctx.fillStyle=highlight?'#18282e':'#faf5e0';ctx.textAlign='center';ctx.fillText(tag,0,ty+14);ctx.restore();}});
+ }
+ surfaces.sort((a,b)=>b.d-a.d).forEach(s=>s.paint());
+ ctx.strokeStyle='#eef3de';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(w/2-8,h/2);ctx.lineTo(w/2-3,h/2);ctx.moveTo(w/2+3,h/2);ctx.lineTo(w/2+8,h/2);ctx.moveTo(w/2,h/2-8);ctx.lineTo(w/2,h/2-3);ctx.stroke();
+ $('heading').textContent=['E','SE','S','SW','W','NW','N','NE'][(Math.round(angle/(Math.PI/4))+8)%8]+' / '+((Math.round(angle*180/Math.PI)+450)%360)+'°';
+ let map='<defs><pattern id="tiles" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#425862" stroke-width="1"/></pattern></defs><rect width="256" height="144" fill="url(#tiles)"/>';
+ for(const [x,y] of FIX.walls)map+='<rect x="'+(x*16+1)+'" y="'+(y*16+1)+'" width="14" height="14" fill="#74828a"/>';
+ for(const list of stackMap.values()){const b=list.at(-1);map+='<circle cx="'+((b.x+.5)*16)+'" cy="'+((b.y+.5)*16)+'" r="4" fill="'+people[b.color][1]+'"/>';}
+ const cone=[-.48,.48].map(delta=>[(cx+3*Math.cos(angle+delta))*16,(cy+3*Math.sin(angle+delta))*16].join(',')).join(' ');
+ map+='<polygon points="'+cx*16+','+cy*16+' '+cone+'" fill="#d9edb8" opacity=".36"/><circle cx="'+cx*16+'" cy="'+cy*16+'" r="4.5" fill="#ff866c" stroke="white"/>';
+ $('map').innerHTML=map;
+}
+function select(id){mode=id;$('mission').textContent=id==='combat'?'Study target · Ash p8 / t8':'Key on east side · Loss in 4 rounds from now';$('title').textContent=modes[id][1];$('details').textContent=modes[id][2];$('clock').textContent='World t'+turn()+' / Body p'+(['west','invert'].includes(mode)?18:17);$('mode').textContent=(mode==='invert'?'Forward →':'← Inverted')+(id==='live'?'':' / Study');$('loc').textContent='Tile '+camera().map(x=>x-.5).join(', ');document.querySelectorAll('#options button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));face();}
+$('options').onclick=e=>{if(e.target.dataset.id)select(e.target.dataset.id);};
+function rotate(delta){angle=Math.atan2(Math.sin(angle+delta),Math.cos(angle+delta));draw();}
+$('left').onclick=()=>rotate(-Math.PI/6);$('right').onclick=()=>rotate(Math.PI/6);$('center').onclick=face;
+new ResizeObserver(draw).observe(canvas);select('live');
+</script></body></html>

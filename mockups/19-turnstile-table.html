@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>19 Turnstile Table · Time Travel Tactics</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: dark; --ink:#f2e7d1; --muted:#c6b28b; --brass:#d3ac66; --line:#826e48; --mono:ui-monospace,Consolas,monospace }
+body { margin:0; background:#141d1e; color:var(--ink); font:14px/1.45 system-ui,sans-serif }
+button { font:inherit; color:inherit; cursor:pointer }
+button:disabled { cursor:default }
+button:focus-visible,input:focus-visible { outline:2px solid #fbd58e; outline-offset:4px }
+a { color:inherit; text-underline-offset:4px }
+main { width:min(1320px,calc(100% - 56px)); margin:auto }
+header { display:flex; justify-content:space-between; align-items:end; padding:24px 0 21px; gap:20px }
+h1,h2,h3,p,figure { margin:0 }
+h1,h2,h3 { font-family:Georgia,serif; font-weight:400 }
+h1 { font-size:clamp(36px,5vw,70px); line-height:.98; letter-spacing:-.055em }
+h2 { font-size:27px; line-height:1.05 }
+h3 { font-size:20px }
+.kicker,.stamp,.plate-label { font:700 11px/1.3 var(--mono); letter-spacing:.13em; text-transform:uppercase }
+.kicker { color:var(--brass); margin-bottom:8px; display:inline-block }
+.meta { text-align:right; color:var(--muted) }
+.meta strong { display:block; color:var(--ink); font:25px Georgia,serif }
+.table { padding:15px; border:1px solid #886c43; border-radius:19px; background:repeating-linear-gradient(3deg,#2b1d19 0 1px,#0000 1px 4px), linear-gradient(115deg,#5a3928,#241b1a 62%,#593c29); box-shadow:0 20px 52px #0008,inset 0 0 0 4px #31221b,inset 0 0 0 5px #634632 }
+.felt { border:1px solid #111b18; border-radius:12px; padding:23px; display:grid; grid-template-columns:minmax(0,1fr) 306px; gap:22px; background:repeating-linear-gradient(47deg,#fff1 0 .4px,#0000 .4px 4px),repeating-linear-gradient(-45deg,#0002 0 .55px,#0000 .55px 4px),radial-gradient(ellipse at 39% 18%,#375248,#1e322d 68%,#152320); box-shadow:inset 0 1px 14px #060d0ae6 }
+.field,.side { min-width:0 }
+.board-header { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:13px }
+.field-label { color:var(--muted); margin-top:4px }
+.flag { border:1px solid #bd9860; color:#f9d28e; background:#322c1f; box-shadow:0 3px 7px #0005; border-radius:3px; padding:8px 10px; font-size:12px; text-align:left }
+.flag:hover { background:#4b3824 }
+.flag b { color:#ffe6b3 }
+.map { padding:12px; border-radius:7px; background:linear-gradient(140deg,#ddc494,#795638 50%,#b48d59); border:1px solid #deb982; box-shadow:0 8px 13px #080b07b0,inset 0 0 0 3px #513824,inset 0 0 0 4px #936b43 }
+.map svg { display:block; width:100%; height:auto; background:#dbc49b; border:1px solid #513c2d; box-shadow:0 0 0 1px #c9a475 }
+.tile { cursor:crosshair }
+.tile:hover { fill:#f2d69b }
+.body-piece,.target-piece,.front-piece { cursor:pointer }
+.body-piece:hover,.target-piece:hover,.front-piece:hover { filter:brightness(1.15) }
+.receipt { display:flex; gap:14px; justify-content:space-between; align-items:center; min-height:54px; padding:9px 2px; color:#e0d2b5; font-size:12px }
+.legend { display:flex; flex-wrap:wrap; gap:11px; white-space:nowrap; color:var(--muted) }
+.legend b { color:#f5c775 }
+.playheads { margin-top:6px; padding:12px 14px 14px; border:1px solid #83734c; border-radius:6px; background:linear-gradient(155deg,#282d24,#151f1b); box-shadow:0 4px 10px #0e1411a6,inset 0 0 0 3px #181f1a }
+.strip-header { display:flex; align-items:center; justify-content:space-between; color:var(--muted); gap:8px; margin-bottom:8px }
+.time-grid { display:grid; grid-template-columns:repeat(13,minmax(0,1fr)) minmax(30px,1.7fr); gap:2px }
+.time-grid button,.unknown { min-width:0; padding:5px 0 4px; height:31px; border:1px solid #63583c; border-radius:2px; background:#35392b; font:11px var(--mono); color:#e5d2a4 }
+.time-grid button:hover,.time-grid button[aria-pressed=true] { background:#e7c98d; color:#312619 }
+.unknown { display:grid; place-items:center; background:repeating-linear-gradient(135deg,#0000 0 4px,#9e8e5825 4px 6px); padding:0 }
+.pins { display:grid; grid-template-columns:repeat(13,minmax(0,1fr)) minmax(30px,1.7fr); grid-template-rows:repeat(2,19px); gap:1px 2px; margin-top:5px }
+.pin { background:#111d1a; border:1px solid currentColor; border-radius:3px; padding:0; min-width:0; font:700 10px var(--mono); overflow:hidden }
+.pin:hover { background:#333629 }
+.side { display:grid; align-content:start; gap:12px }
+.console { background:linear-gradient(140deg,#332b20,#191c17 70%); border:1px solid #927749; border-radius:8px; padding:14px 15px; box-shadow:0 5px 12px #0008,inset 0 0 0 3px #1f1d17,inset 0 0 0 4px #625136 }
+.console-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:6px }
+.console-head .plate-label { color:#cfb984 }
+.dial-wrap { position:relative; width:min(100%,207px); margin:2px auto 0 }
+.dial-wrap svg { width:100%; display:block; touch-action:none; cursor:grab }
+.dial-wrap svg:active { cursor:grabbing }
+.needle { transform-origin:105px 109px; transition:transform .16s ease-out }
+.dial-center { position:absolute; top:50%; left:50%; transform:translate(-50%,-44%); text-align:center; pointer-events:none; color:#f7d597 }
+.dial-center output { display:block; font:40px/1 Georgia,serif }
+.dial-center span { font:10px var(--mono); letter-spacing:.11em }
+.dial-controls { display:grid; grid-template-columns:34px 1fr 34px; align-items:center; gap:8px }
+.dial-controls button,.dial-controls input { min-width:0 }
+.dial-controls input { accent-color:#ddad60; width:100%; cursor:pointer }
+.step { border:1px solid #806943; border-radius:4px; background:#2b281e; height:28px }
+.step:hover { background:#493b29 }
+.step:disabled { opacity:.45 }
+.deck { background:linear-gradient(135deg,#ead3a6,#d3b480); color:#34271b; border:1px solid #f2d4a5; padding:13px 15px; border-radius:6px; box-shadow:0 5px 13px #0d1511b0,inset 0 0 0 3px #a17e53,inset 0 0 0 4px #edc99a }
+.deck .plate-label { color:#634627 }
+.action-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:8px 0 6px }
+.action-row button,.time-actions button { color:#412c1d; border:1px solid #91663f; background:linear-gradient(#f4deb1,#d9b17d); border-radius:4px; min-height:36px; font-weight:700; box-shadow:0 2px 0 #a37348 }
+.action-row button { font-size:17px }
+.time-actions { display:grid; grid-template-columns:.75fr 1.25fr; gap:6px }
+.time-actions button { font-size:12px }
+.action-row button:hover,.time-actions button:hover { background:#ffe4b7 }
+.action-row button[aria-pressed=true],.time-actions button[aria-pressed=true] { color:#fff2dc; background:#8b3526; box-shadow:inset 0 2px 4px #37170e }
+.deck button:focus-visible { outline-color:#601d0e }
+.order { display:flex; gap:10px; align-items:center; margin:8px 0; font:10px var(--mono); color:#563823; white-space:nowrap }
+.seals { display:flex; gap:5px }
+.seal { display:grid; place-items:center; width:20px; height:20px; border:1px solid #4d3729; color:#fff4db; background:var(--seal); border-radius:50%; box-shadow:inset 0 0 0 2px #0003; font-weight:700 }
+.seal.done { background:#63554c }
+.commit { width:100%; min-height:41px; background:linear-gradient(#a9482e,#743325); border:1px solid #6b2b1e; border-radius:4px; box-shadow:0 2px 0 #5d2c22,inset 0 0 0 2px #d47c5455; color:#fff0d4; font-weight:750 }
+.commit:hover:not(:disabled) { background:#ae482c }
+.commit:disabled { opacity:.7 }
+.selection { min-height:20px; font-size:11px; padding-top:6px }
+.notes { margin:24px 0 36px; display:grid; grid-template-columns:1.15fr 1fr; align-items:start; gap:18px }
+.note { border:1px solid #66593f; background:#202725; border-radius:8px; padding:17px 19px; color:#d8ccb5 }
+.note h3 { color:#f8e6c7; margin-bottom:6px }
+.note p+p { margin-top:7px }
+summary { cursor:pointer; color:#f3debc }
+.combat { display:flex; margin-top:12px; align-items:center; gap:11px }
+.combat svg { width:152px; max-width:37%; flex:none }
+.combat p { font-size:13px }
+.combat-card { padding:12px 14px; background:#273027 }
+.combat-card .combat { display:block }
+.combat-card .combat svg { display:block; max-width:100%; width:156px; margin:0 0 6px }
+@media(max-width:1000px) { .felt { grid-template-columns:minmax(0,1fr) 247px; padding:16px; gap:14px } .dial-wrap { width:175px } .receipt { flex-wrap:wrap; gap:5px } }
+@media(max-width:760px) { main { width:calc(100% - 22px) } header { padding:17px 3px; align-items:center } .meta strong { font-size:19px } .felt { grid-template-columns:minmax(0,1fr) } .side { grid-template-columns:1fr 1fr } .notes { grid-template-columns:1fr } }
+@media(max-width:475px) { .table { padding:8px } .felt { padding:9px } .side { grid-template-columns:minmax(0,1fr) } .map { padding:6px } .flag { font-size:11px; padding:5px } .board-header h2 { font-size:21px } .field-label { font-size:8px } .meta { display:none } .strip-header { font-size:9px } }
+@media(prefers-reduced-motion:reduce) { .needle { transition:none } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><a class="kicker" href="index.html">← Time Travel Tactics</a><h1>Turnstile Table</h1></div>
+  <div class="meta"><span class="stamp">Bootstrap</span><strong>Round 17</strong></div>
+</header>
+<figure class="table" aria-label="Interactive tabletop mockup">
+  <div class="felt">
+    <section class="field" aria-label="Board and timeline">
+      <div class="board-header">
+        <div><h2>Rook’s board</h2><p class="field-label plate-label">Index 17 · t8 ← · Carrying key</p></div>
+        <button class="flag" type="button" id="find-front">▶ Juno’s key front<br><b>4 rounds until key loss</b></button>
+      </div>
+      <div class="map"><svg id="board" viewBox="0 0 800 450" role="group" aria-label="Sixteen by nine board"></svg></div>
+      <div class="receipt"><span id="inspect" aria-live="polite">At t8 · Pick a piece or a square to inspect it.</span><span class="legend"><span><b>◆</b> Key</span><span><b>●</b> Live</span><span><b>○</b> Recorded</span><span><b>·</b> Earlier trail</span></span></div>
+      <div class="playheads">
+        <div class="strip-header plate-label"><span>World turns &amp; playheads</span><span>Horizon t12</span></div>
+        <div class="time-grid" id="turns"></div>
+        <div class="pins" id="pins" aria-label="Player playheads"></div>
+      </div>
+    </section>
+    <aside class="side" aria-label="Time dial and commitment">
+      <section class="console" aria-labelledby="dial-title">
+        <div class="console-head"><h2 id="dial-title">Time dial</h2><span class="plate-label">Inspect</span></div>
+        <div class="dial-wrap">
+          <svg id="dial" viewBox="0 0 210 205" aria-hidden="true">
+            <defs>
+              <linearGradient id="brass" x2=".8" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#f3d49f"/><stop offset=".34" stop-color="#806035"/><stop offset=".68" stop-color="#c1924a"/><stop offset="1" stop-color="#462f1d"/></linearGradient>
+              <radialGradient id="dialFace" cx=".38" cy=".25"><stop stop-color="#393324"/><stop offset="1" stop-color="#151c17"/></radialGradient>
+            </defs>
+            <circle cx="105" cy="109" r="91" fill="#110e0b"/>
+            <circle cx="105" cy="105" r="91" fill="url(#brass)" stroke="#e7c282" stroke-width="1"/>
+            <circle cx="105" cy="105" r="84" fill="url(#dialFace)" stroke="#6e532f" stroke-width="2"/>
+            <circle cx="105" cy="105" r="57" fill="none" stroke="#806537" stroke-dasharray="1 3"/>
+            <path d="M46 160 A83 83 0 1 1 164 160" fill="none" stroke="#9f8049" stroke-width="1"/>
+            <g id="dial-ticks"></g>
+            <path id="needle" class="needle" d="M105 36l-6 18h12z" fill="#ffd28a" stroke="#806034"/>
+            <circle cx="105" cy="109" r="43" fill="url(#dialFace)" stroke="#b0915a" stroke-width="2"/>
+            <circle cx="105" cy="109" r="39" fill="none" stroke="#66522f"/>
+            <path d="M87 170h36" stroke="#9f8049"/>
+            <text x="105" y="183" fill="#d2ab6d" text-anchor="middle" font-family="monospace" font-size="8" letter-spacing="2">WORLD</text>
+          </svg>
+          <div class="dial-center"><output id="dial-value" for="scrub">t8</output><span id="dial-mode">PRESENT</span></div>
+        </div>
+        <div class="dial-controls">
+          <button class="step" type="button" id="prev" aria-label="Earlier world turn">−</button>
+          <input id="scrub" type="range" min="0" max="12" value="8" aria-label="Inspect a world turn">
+          <button class="step" type="button" id="next" aria-label="Later world turn">+</button>
+        </div>
+      </section>
+      <section class="deck" aria-labelledby="actions-title">
+        <div class="console-head"><h2 id="actions-title">Your move</h2><span class="plate-label">Rook</span></div>
+        <div class="action-row">
+          <button type="button" data-action="W" aria-label="Move north">↑</button><button type="button" data-action="A" aria-label="Move west">←</button><button type="button" data-action="S" aria-label="Move south">↓</button><button type="button" data-action="D" aria-label="Move east">→</button>
+        </div>
+        <div class="time-actions"><button type="button" data-action="H">Hold</button><button type="button" data-action="I">↶ Turn around</button></div>
+        <p class="selection" id="selection" aria-live="polite">Choose an action. Your choice stays private.</p>
+        <div class="order"><span>PRIORITY</span><div class="seals" id="seals"></div></div>
+        <button class="commit" type="button" id="commit" disabled>Commit choice</button>
+      </section>
+      <figure class="note combat-card">
+    <details>
+      <summary>Combat preview · planned</summary>
+      <div class="combat">
+        <svg viewBox="0 0 155 46" role="img" aria-label="Restoration at index 11, an erased span, and erasure at index 15">
+          <defs><pattern id="slash" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0v5" stroke="#d99973" opacity=".55"/></pattern></defs>
+          <rect x="29" y="13" width="96" height="19" fill="url(#slash)"/>
+          <path d="M3 22h147m-6-4 6 4-6 4" fill="none" stroke="#f4d5a1"/>
+          <path d="M20 16l12 6-12 6z" fill="#93d1ae"/><path d="M116 16l12 6-12 6z" fill="#ec896c"/>
+          <text x="25" y="43" fill="#aee1c4" font-family="monospace" font-size="9" text-anchor="middle">p11</text><text x="120" y="43" fill="#f2a88d" font-family="monospace" font-size="9" text-anchor="middle">p15</text>
+        </svg>
+        <p>Erasure removes bodies ahead of restoration. The hatched span is the hole between the fronts. Both fronts move two personal indices per round.</p>
+      </div>
+    </details>
+      </figure>
+    </aside>
+  </div>
+</figure>
+<div class="notes">
+  <section class="note">
+    <h3>Bring the key home</h3>
+    <p>End your turn at t0 beside the Coral spawn while holding a key. A front that takes your final key on the same round prevents a win.</p>
+  </section>
+  <section class="note">
+    <h3>Trade-offs &amp; cost</h3>
+    <p>The dial gives known world turns a physical stop. The strip keeps all four playheads visible when the dial moves. Dense stacks still need inspection.</p>
+    <p>Medium build. The board, dial and private commitment use the current view. The planned combat layer needs erasure and restoration data from the engine.</p>
+  </section>
+</div>
+</main>
+<script src="shared/fixture.js"></script>
+<script>
+const {w,h,me,bodies,walls,spawns,center,keys,keyAtCenter,fronts,names,priority,actions} = window.FIX;
+const colors = { C:'#ad482e', P:'#6654a0', T:'#327969', A:'#996330' };
+const lights = { C:'#ffad91', P:'#dabcff', T:'#a7e4cd', A:'#ffd38a' };
+const actionNames = {W:'Move north', A:'Move west', S:'Move south', D:'Move east', H:'Hold', I:'Turn around'};
+const $ = (selector) => document.querySelector(selector);
+const board = $('#board');
+const scrub = $('#scrub');
+let focus = me.t;
+let choice;
+let sealed = false;
+const wallTiles = new Set(walls.map(([x,y]) => y*w+x));
+const position = (b) => 'translate('+(b.x*50)+','+(b.y*50)+')';
+const centerMark = '<g transform="translate(25,25)" pointer-events="none"><path d="M0-20 18-10v20L0 20l-18-10v-20z" fill="none" stroke="#6f5736" stroke-dasharray="2 3"/><circle r="12" fill="none" stroke="#8c6a3f"/><path d="M-9 0H9M0-9V9" stroke="#8c6a3f"/></g>';
+const keyToken = '<path d="M0 -9 8 0 0 9 -8 0z" fill="#e5ae3c" stroke="#493318" stroke-width="1.5"/><circle cy="-1" r="2.5" fill="#68482c"/><path d="M0 0v4" stroke="#68482c" stroke-width="1.3"/>';
+const terrain = Array.from({length: w*h}, (_, index) => {
+  const x = index % w;
+  const y = Math.floor(index/w);
+  const wall = wallTiles.has(index);
+  const tileColor = ['#d3b78b','#dbc39a','#d8bf92','#d1b489','#dec79f'][(index*17+y*y)%5];
+  const stone = wall ? '<rect x="6" y="9" width="38" height="36" rx="4" fill="#493a30" opacity=".55"/><rect x="5" y="5" width="38" height="35" rx="3" fill="url(#stone)" stroke="#665642"/><path d="M7 38 15 29 14 18 27 15 32 5M14 18 6 14m9 15 14 1 8 9m-10-24 12 6 3 10" fill="none" stroke="#5e503f" opacity=".64"/><path d="M8 7h25m-25 0v11m22 13 8 7" fill="none" stroke="#dbbc91" opacity=".58"/>' : '';
+  return '<g transform="'+position({x,y})+'"><rect data-tile="'+index+'" class="tile" x="0" y="0" width="50" height="50" fill="'+tileColor+'" stroke="#a38b64" stroke-width=".8"><title>'+String.fromCharCode(65+x)+(y+1)+(wall?' · Wall':'')+'</title></rect><g pointer-events="none">'+stone+'</g></g>';
+}).join('');
+const spawnsArt = Object.entries(spawns).map(([color,[x,y]]) => '<g transform="'+position({x,y})+'" pointer-events="none"><rect x="4" y="4" width="42" height="42" rx="6" fill="'+colors[color]+'" fill-opacity=".14" stroke="'+colors[color]+'" stroke-dasharray="4 3" stroke-width="2"/><path d="M16 31v-11l9-6 9 6v11z" fill="none" stroke="'+colors[color]+'" stroke-width="1.7"/></g>').join('');
+const boardArt = `<defs>
+  <linearGradient id="stone" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#ac977b"/><stop offset="1" stop-color="#877459"/></linearGradient>
+  <filter id="grain"><feTurbulence baseFrequency=".64" numOctaves="3" seed="19"/><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="piece-shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#331f12" flood-opacity=".52"/></filter>
+</defs>`+terrain+`<g pointer-events="none">
+  <rect width="800" height="450" filter="url(#grain)" opacity=".22" style="mix-blend-mode:multiply"/>
+  <g fill="none" stroke="#896c49" stroke-width="1" opacity=".22">
+    <path d="M0 55Q104 145 191 76T376 48 571 75 800 47M0 65Q104 155 191 86T376 58 571 85 800 57M0 75Q104 165 191 96T376 68 571 95 800 67M0 85Q104 175 191 106T376 78 571 105 800 77M0 95Q104 185 191 116T376 88 571 115 800 87"/>
+    <path d="M0 342Q92 264 186 370T436 376 640 329 800 378M0 352Q92 274 186 380T436 386 640 339 800 388M0 362Q92 284 186 390T436 396 640 349 800 398M0 372Q92 294 186 400T436 406 640 359 800 408M0 382Q92 304 186 410T436 416 640 369 800 418"/>
+  </g>
+</g>`+spawnsArt+'<g transform="'+position({x:center[0],y:center[1]})+'">'+centerMark+'</g>';
+function bodyToken(stack) {
+  const b = stack.find((body) => body.live) ?? stack.at(-1);
+  const holding = keys.find((key) => stack.some((body) => key.color === body.color && key.p === body.p));
+  const number = stack.length > 1 ? stack[0].p+'–'+stack.at(-1).p : b.p;
+  const rim = b.live ? '#f7daaa' : colors[b.color];
+  const title = names[b.color]+' · '+(b.live?'live':'recorded')+' · index '+number;
+  return '<g class="body-piece" tabindex="0" role="button" aria-label="'+title+'" data-body="'+b.color+'" data-x="'+b.x+'" data-y="'+b.y+'" transform="'+position(b)+'" filter="url(#piece-shadow)"><title>'+title+'</title>'+
+    (b.live ? '<circle cx="25" cy="25" r="23" fill="none" stroke="'+colors[b.color]+'" stroke-dasharray="3 3" stroke-width="2"/>' : '')+
+    '<circle cx="25" cy="26" r="18" fill="'+(b.live ? colors[b.color] : '#e1cb9f')+'" stroke="'+rim+'" stroke-width="2"/>'+
+    '<circle cx="25" cy="26" r="14.7" fill="none" stroke="'+rim+'" opacity=".6"/>'+
+    '<text x="25" y="23" text-anchor="middle" fill="'+(b.live ? '#fff3dc' : '#392b23')+'" font-size="'+(stack.length>1?'10':'13')+'" font-family="monospace" font-weight="700">'+number+'</text>'+
+    '<text x="25" y="36" text-anchor="middle" fill="'+(b.live ? '#fff3dc' : colors[b.color])+'" font-size="11" font-family="monospace" font-weight="700">'+b.color+(b.dir>0?'›':'‹')+'</text>'+
+    (holding ? '<g transform="translate('+(25+18*holding.side[0])+','+(26+18*holding.side[1])+')">'+keyToken+'</g>' : '')+'</g>';
+}
+function inspect(text) {
+  $('#inspect').textContent = text;
+}
+function drawBoard() {
+  const layer = new Map();
+  for (const b of bodies) {
+    if (b.t !== focus) continue;
+    const id = b.y*w+b.x;
+    if (!layer.has(id)) layer.set(id, []);
+    layer.get(id).push(b);
+  }
+  let art = boardArt;
+  if (keyAtCenter.includes(focus)) art += '<g transform="translate('+(center[0]*50+25)+','+(center[1]*50+25)+')" pointer-events="none">'+keyToken+'</g>';
+  for (const b of bodies) {
+    if (b.t >= focus || b.t < focus-4 || layer.has(b.y*w+b.x)) continue;
+    const offset = (b.p%4)*8;
+    art += '<circle pointer-events="none" transform="'+position(b)+'" cx="'+(13+offset)+'" cy="'+(31-offset/3)+'" r="3" fill="'+colors[b.color]+'" opacity="'+(0.83-(focus-b.t)*.11)+'" stroke="#42352b" stroke-width=".7"/>';
+  }
+  if (focus === me.t && !sealed) for (const action of actions.filter((a) => a.move)) {
+    const picked = choice === action.action;
+    art += '<g class="target-piece" data-target="'+action.action+'" transform="'+position(action)+'"><title>'+actionNames[action.action]+' · p18 at t'+action.t+'</title><rect x="4" y="4" width="42" height="42" rx="5" stroke="#8b3526" fill="'+(picked?'#8b3526':'#eed9b3')+'" stroke-width="2" stroke-dasharray="'+(picked?'0':'4 3')+'"/><text x="25" y="28" text-anchor="middle" fill="'+(picked?'#fff0d4':'#773020')+'" font-family="monospace" font-weight="700" font-size="12">18·'+action.t+'</text></g>';
+  }
+  for (const stack of layer.values()) art += bodyToken(stack);
+  for (const front of fronts.filter((f) => f.t === focus)) {
+    art += '<g class="front-piece" data-front="true" transform="'+position(front)+'"><title>Juno’s key front · 4 rounds until key loss</title><path d="M29 3 49 14 29 25z" fill="#e7ad4f" stroke="#5e3e20" stroke-width="2"/><text x="36" y="18" fill="#3c2a16" font-family="monospace" font-size="11" font-weight="700">4</text></g>';
+  }
+  board.innerHTML = art;
+}
+function showTime(t) {
+  focus = Math.min(me.horizon, Math.max(0, Number(t)));
+  scrub.value = focus;
+  scrub.setAttribute('aria-valuetext','World turn '+focus);
+  $('#dial-value').textContent = 't'+focus;
+  $('#dial-mode').textContent = focus === me.t ? 'PRESENT' : focus > me.t ? 'KNOWN FUTURE' : 'HISTORY';
+  $('#needle').style.transform = 'rotate('+(-135+focus*22.5)+'deg)';
+  $('#prev').disabled = focus === 0;
+  $('#next').disabled = focus === me.horizon;
+  document.querySelectorAll('[data-time]').forEach((button) => button.setAttribute('aria-pressed', Number(button.dataset.time) === focus));
+  inspect('At t'+focus+' · Pick a piece or a square to inspect it.');
+  drawBoard();
+}
+function refreshActions() {
+  document.querySelectorAll('[data-action]').forEach((button) => {
+    button.setAttribute('aria-pressed',button.dataset.action === choice);
+    button.disabled = sealed;
+  });
+  const nextAction = actions.find((action) => action.action === choice);
+  const state = nextAction ? actionNames[choice]+' · p18 at t'+nextAction.t+(choice==='I'?' →':' ←') : '';
+  $('#selection').textContent = sealed ? 'Sealed · Waiting for Mira, Ash and Juno.' : state || 'Choose an action. Your choice stays private.';
+  $('#commit').textContent = sealed ? 'Change choice' : 'Commit choice';
+  $('#commit').disabled = !choice;
+  $('#seals').innerHTML = priority.map((c) => '<span class="seal '+(c === 'C' && sealed ? 'done' : '')+'" style="--seal:'+colors[c]+'" title="'+names[c]+(c === 'C' && sealed ? ' · committed' : ' · choosing')+'">'+(c === 'C' && sealed ? '✓' : c)+'</span>').join('');
+  drawBoard();
+}
+function selectAction(action) {
+  if (sealed) return;
+  choice = action;
+  if (focus !== me.t) showTime(me.t);
+  refreshActions();
+}
+$('#turns').innerHTML = Array.from({length:13}, (_, t) => '<button type="button" data-time="'+t+'" aria-label="World turn '+t+'">'+t+'</button>').join('')+'<span class="unknown" aria-label="World turns beyond your horizon" title="World turns beyond your horizon">···</span>';
+const live = bodies.filter((b) => b.live);
+$('#pins').innerHTML = live.map((b) => '<button type="button" class="pin" data-jump="'+b.t+'" aria-label="'+names[b.color]+' at world turn '+b.t+', moving '+(b.dir>0?'forward':'backward')+'" title="'+names[b.color]+' · p'+b.p+' · t'+b.t+'" style="color:'+lights[b.color]+';grid-column:'+(b.t+1)+';grid-row:'+(b.color==='T'?2:1)+'">'+(b.dir<0?'‹':'')+b.color+(b.dir>0?'›':'')+'</button>').join('');
+$('#dial-ticks').innerHTML = Array.from({length:13}, (_, t) => {
+  const angle = (-135+t*22.5)*Math.PI/180;
+  const x = 105+69*Math.sin(angle);
+  const y = 109-69*Math.cos(angle);
+  return '<line x1="'+(105+78*Math.sin(angle))+'" y1="'+(109-78*Math.cos(angle))+'" x2="'+(105+81*Math.sin(angle))+'" y2="'+(109-81*Math.cos(angle))+'" stroke="#e5c080"/><text x="'+x+'" y="'+(y+3)+'" fill="#e9c688" text-anchor="middle" font-family="monospace" font-size="10">'+t+'</text>';
+}).join('');
+function dialTo(event) {
+  const svg = $('#dial');
+  const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  const angle = Math.atan2(point.x-105,109-point.y)*180/Math.PI;
+  if (Math.abs(angle) > 140) return;
+  const t = Math.min(me.horizon, Math.max(0, Math.round((angle+135)/22.5)));
+  if (t !== focus) showTime(t);
+}
+$('#dial').addEventListener('pointerdown', (event) => {
+  event.currentTarget.setPointerCapture(event.pointerId);
+  dialTo(event);
+});
+$('#dial').addEventListener('pointermove', (event) => {
+  if (event.currentTarget.hasPointerCapture(event.pointerId)) dialTo(event);
+});
+scrub.addEventListener('input', () => showTime(scrub.value));
+$('#prev').addEventListener('click', () => showTime(focus-1));
+$('#next').addEventListener('click', () => showTime(focus+1));
+$('#find-front').addEventListener('click', () => {
+  showTime(fronts[0].t);
+  inspect('Juno’s key front at t11 · 4 rounds until Rook loses the key.');
+});
+$('#commit').addEventListener('click', () => {
+  sealed = !sealed;
+  refreshActions();
+});
+document.querySelectorAll('[data-time],[data-jump]').forEach((button) => button.addEventListener('click', () => showTime(button.dataset.time ?? button.dataset.jump)));
+document.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => selectAction(button.dataset.action)));
+function inspectBoard(node) {
+  const {target,body,x,y,front,tile} = node.dataset;
+  if (target) {
+    selectAction(target);
+  } else if (front) {
+    inspect('Juno’s key front at t11 · 4 rounds until Rook loses the key.');
+  } else if (body) {
+    const stack = bodies.filter((b) => b.t===focus && b.color===body && b.x===Number(x) && b.y===Number(y));
+    const descriptions = stack.map((b) => 'p'+b.p+(b.dir>0?' →':' ←')+(b.live?' live':' recorded'));
+    inspect(names[body]+' at t'+focus+' · '+descriptions.join(', '));
+  } else {
+    const index = Number(tile);
+    const square = String.fromCharCode(65+index%w)+(Math.floor(index/w)+1);
+    inspect(square+' at t'+focus+' · '+(wallTiles.has(index)?'Wall blocks movement.':'Open tile.'));
+  }
+}
+board.addEventListener('click', (event) => {
+  const node = event.target.closest('[data-target],[data-body],[data-front],[data-tile]');
+  if (node) inspectBoard(node);
+});
+board.addEventListener('keydown', (event) => {
+  if (event.target.matches('[data-body]') && (event.key==='Enter' || event.key===' ')) {
+    event.preventDefault();
+    event.stopPropagation();
+    inspectBoard(event.target);
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.target.closest('button, a, input, summary') || event.ctrlKey || event.metaKey || event.altKey) return;
+  const shortcut = {ArrowUp:'W',ArrowLeft:'A',ArrowDown:'S',ArrowRight:'D'}[event.key] ?? event.key.toUpperCase();
+  if (['W','A','S','D'].includes(shortcut) && !sealed) {
+    event.preventDefault();
+    selectAction(shortcut);
+  } else if (choice && !sealed && (event.key==='Enter' || event.key===' ')) {
+    event.preventDefault();
+    $('#commit').click();
+  }
+});
+showTime(focus);
+refreshActions();
+</script>
+</body>
+</html>

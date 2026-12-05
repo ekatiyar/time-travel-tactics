@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Return Line · Time Travel Tactics</title>
+<style>
+:root{--ink:#132e29;--paper:#f4edda;--coral:#ae381e;--mint:#bbdbc6;--line:#b7b8a6;--mono:"IBM Plex Mono",ui-monospace,monospace;--sans:"Arial",sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:16px var(--sans)}button,a{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid #1f96be;outline-offset:3px}
+header{background:var(--ink);color:var(--paper);padding:14px max(4vw,19px);display:flex;align-items:center;justify-content:space-between;font:12px var(--mono)}header a{text-decoration:none}header a:hover{text-decoration:underline}.brand{font-weight:700;letter-spacing:.08em;display:flex;align-items:center;gap:12px}.brand svg{width:34px;height:23px}
+main{max-width:1600px;margin:auto;padding:30px 4vw 36px}.mast{display:flex;align-items:end;justify-content:space-between;border-bottom:4px solid var(--ink);padding-bottom:18px;gap:20px}.eyebrow,.micro,.sectionlabel{font:700 11px/1.45 var(--mono);letter-spacing:.11em;text-transform:uppercase}.eyebrow{color:#496158}.mast h1{font:900 clamp(54px,6.6vw,103px)/.93 var(--sans);letter-spacing:-.085em;margin:9px 0 0}.mode{display:flex;flex-wrap:wrap;gap:4px}.mode button{background:transparent;border:1px solid var(--ink);padding:9px 13px;font-size:13px}.mode button[aria-pressed=true],.action button[aria-pressed=true]{background:var(--ink);color:var(--paper)}.layout{display:grid;grid-template-columns:minmax(0,2.28fr) minmax(265px,1fr);border-bottom:3px solid var(--ink)}.diagram{padding:23px 23px 18px 0;min-width:0}.detail{padding:24px 0 20px 22px;border-left:1px solid var(--line)}.sectionlabel{display:flex;align-items:center;gap:9px}.roundel{display:inline-grid;place-items:center;background:var(--coral);color:white;border-radius:50%;width:23px;height:23px;letter-spacing:0}.diatop,.tickethead,.boardcap{display:flex;align-items:center;justify-content:space-between;gap:10px}.diatop small,.boardcap,.tickethead small{font:11px var(--mono)}.canvas{background-color:#f0ead7;background-image:radial-gradient(#bcbca8 0.7px,transparent 0.9px);background-size:13px 13px;border:1px solid var(--line);margin:16px 0 0;overflow:hidden}.canvas svg{display:block;width:100%;height:auto}.route-station{cursor:pointer}.route-station:hover circle,.route-station:focus circle{stroke:#097688;stroke-width:5}.route-label{font:700 14px var(--mono);fill:var(--ink)}.map-label{font:700 12px var(--mono);letter-spacing:.08em;fill:#425e51}.sign{font:800 24px var(--sans);letter-spacing:-.05em;fill:var(--ink)}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 18px;font:11px var(--mono)}.legend i{display:inline-block;width:19px;border-top:4px solid var(--coral);vertical-align:middle;margin-right:5px}.legend i.back{border-top:4px double var(--ink)}.legend i.proj{border-top:2px dashed #4a7465}.alert{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:15px;padding:12px 16px;background:var(--mint);border-left:5px solid var(--ink)}.alert strong{font:900 34px var(--sans);letter-spacing:-.07em}.alert p{margin:0;font-size:14px;line-height:1.35}.detail h2{font:800 33px/1.05 var(--sans);letter-spacing:-.065em;margin:14px 0 6px}.detail p{font-size:14px;line-height:1.4;margin:8px 0 14px}.boardcap{border-top:1px solid var(--ink);padding:12px 0 6px}.board{width:100%;display:block;background:var(--ink)}.action{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0}.action button,.btn{border:1px solid #87988a;background:transparent;padding:8px 5px;font-size:13px;font-weight:600}.btn{padding:9px 15px}.meta{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px;font:12px var(--mono)}footer{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:19px}footer b{font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase}footer p{font-size:14px;line-height:1.45;max-width:50ch;margin:6px 0}button:hover{box-shadow:inset 0 0 0 1px currentColor}
+@media(min-width:1580px){.diagram{padding-right:35px}.detail{padding-left:35px}}
+@media(max-width:800px){main{padding:22px 16px}.layout{grid-template-columns:1fr}.diagram{padding:18px 0}.detail{border-left:0;border-top:1px solid var(--ink);padding:16px 0}.detail .board{max-height:205px}.mast{align-items:start;flex-direction:column}.canvas svg{min-width:570px}.canvas{overflow-x:auto}.micro{font-size:10px}footer{grid-template-columns:1fr;gap:12px}.legend{gap:8px}.diatop small{font-size:10px}}@media(max-width:420px){.brand{font-size:10px}.diatop{align-items:start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 36 23" aria-hidden="true"><path d="M1 3h25a8 8 0 0 1 0 16H7m6-6-6 6 6 4" fill="none" stroke="#f4edda" stroke-width="4"/></svg>TIME TRAVEL TACTICS</div><a href="index.html">← Mockup gallery</a></header>
+<main>
+<div class="mast"><div><div class="eyebrow">Rook / Personal route atlas</div><h1>Return Line</h1></div><div class="mode" aria-label="Scenario"><button id="bootstrap" aria-pressed="true">Bootstrap</button><button id="combat" aria-pressed="false">Combat study</button></div></div>
+<div class="layout"><section class="diagram"><div class="diatop"><div class="sectionlabel"><span class="roundel">R</span> Rook · Coral line</div><small>Detail from t7 to horizon t12</small></div>
+<div class="canvas"><svg id="chart" viewBox="0 0 800 365" aria-label="Personal route. Choose a numbered body to inspect its world turn."></svg></div>
+<div class="legend"><span><i></i>Forward</span><span><i class="back"></i>Inverted</span><span><i class="proj"></i>Preview</span></div>
+<div class="alert" aria-live="polite"><strong id="count">04</strong><p id="warning"></p></div>
+</section><section class="detail" aria-live="polite"><div class="tickethead"><span class="micro" id="role"></span><small>ROUND 17</small></div><h2 id="headline"></h2><p id="desc"></p><div class="boardcap"><span id="boardtitle"></span><span>16 × 9</span></div><svg id="board" class="board" viewBox="0 0 304 171" aria-label="Board at the inspected world turn"></svg><div id="controls"></div><div class="meta"><span id="position"></span><span id="clocks"></span></div></section></div>
+<footer><div><b>Read the bend</b><p>Follow increasing body numbers around the loop. At the far end, bodies 12 and 13 share one tile and one world turn.</p></div><div><b>Inspect a stop</b><p>Select a numbered station to see that body on the board. A second visit to the same world turn can land on a different tile.</p></div><div><b>Bring the key home</b><p>Reach t0 beside your spawn with a key. Amber’s earlier grab puts your current key on a four-round clock.</p></div></footer>
+</main>
+<script src="shared/fixture.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const bodies = FIX.bodies.filter(b=>b.color==='C');
+const colors={C:'#ff855f',A:'#eec45b',T:'#80d7c7',P:'#cdaff5'};
+const labels={W:'North',A:'West',S:'South',D:'East',H:'Hold',I:'Invert'};
+const coords={7:[91,170],8:[187,170],9:[284,170],10:[381,132],11:[478,94],12:[635,94],13:[635,239],14:[478,239],15:[381,239],16:[284,281],17:[187,281]};
+let selected=17, action='A', combat=false, step=0;
+const text=(x,y,value,cls='route-label',anchor='middle')=>`<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${value}</text>`;
+function drawChart(){
+ const next=FIX.actions.find(a=>a.action===action);
+ const route=`<path d="M-5 170H284L478 94H635" fill="none" stroke="#ae381e" stroke-width="10"/><path d="M635 94h20a72.5 72.5 0 0 1 0 145H478L381 239 284 281H187" fill="none" stroke="#132e29" stroke-width="12"/><path d="M635 94h20a72.5 72.5 0 0 1 0 145H478L381 239 284 281H187" fill="none" stroke="#ede8d4" stroke-width="3"/>`;
+ let s=route+text(32,40,'OUTBOUND  →','map-label','start')+text(32,66,'World time increases','sign','start')+text(400,310,'←  RETURN','map-label','start')+text(400,338,'World time decreases','sign','start')+text(664,157,'INVERT','map-label')+text(664,175,'AT t12','route-label');
+ if(!combat && action!=='I'){s+=`<path d="M170 281H88" stroke="#537766" stroke-width="4" stroke-dasharray="7 6" fill="none"/><path d="m94 273-9 8 9 8" stroke="#537766" fill="none" stroke-width="3"/>`+text(85,305,'p18','route-label')+text(85,324,'t'+next.t,'map-label');}
+ if(!combat && action==='I'){s+='<path d="M171 274 Q127 244 162 239 Q185 237 185 260" fill="none" stroke="#537766" stroke-width="3" stroke-dasharray="4 4"/>'+text(144,227,'p18 · t8','map-label');}
+ if(combat){const legPoints=Array.from({length:step*2+1},(_,i)=>coords[10+i]);if(step>=2)legPoints.splice(3,0,[684,101],[713,125],[727,164],[716,205],[685,232]);s+=`<polyline points="${legPoints.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#765185" opacity=".8" stroke-width="17" stroke-dasharray="4 4"/>`;}
+ for(const [p,[x,y]] of Object.entries(coords)){
+ const n=+p,b=bodies.find(b=>b.p===n),active=selected===n,live=n===17;
+ s+=`<g class="route-station" role="button" tabindex="0" aria-label="Inspect body ${p} at world turn ${b.t}" data-p="${p}"><title>Inspect p${p} at t${b.t}, tile (${b.x}, ${b.y})</title><circle cx="${x}" cy="${y}" r="22" fill="transparent"/>${active?`<circle cx="${x}" cy="${y}" r="20" fill="none" stroke="#132e29" stroke-width="1.5" stroke-dasharray="3 3"/>`:''}<circle cx="${x}" cy="${y}" r="14" fill="${live?'#132e29':'#faf5e8'}" stroke="${n<=12?'#ae381e':'#132e29'}" stroke-width="3"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-family="monospace" font-weight="bold" font-size="13" fill="${live?'#fff':'#132e29'}">${p}</text>${text(x,y+(n<=12?-27:36),'t'+b.t,'route-label')}</g>`;
+ }
+ s+=text(187,340,'YOU ARE HERE','map-label');
+ $('chart').innerHTML=s;
+}
+function drawBoard(b,preview){
+ const k=19;let s='<defs><pattern id="grid" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M19 0H0V19" fill="none" stroke="#567366" stroke-width=".85"/></pattern></defs><rect width="304" height="171" fill="url(#grid)"/>';
+ for(const [x,y] of FIX.walls)s+=`<rect x="${x*k+1}" y="${y*k+1}" width="17" height="17" fill="#61786b"/><path d="m${x*k+3} ${y*k+13} 10 -10" stroke="#889888"/>`;
+ const viewT=preview?preview.t:b.t;
+ const groups=new Map();
+ for(const o of FIX.bodies.filter(o=>o.t===viewT)){const key=[o.x,o.y].join(',');groups.set(key,[...(groups.get(key)||[]),o]);}
+ for(const stack of groups.values()){const o=stack.find(o=>o.p===b.p&&o.color==='C')||stack[stack.length-1];const x=o.x*k+9.5,y=o.y*k+9.5;s+=`<g><title>${stack.map(i=>i.color+' p'+i.p).join(', ')}</title><circle cx="${x}" cy="${y}" r="7.8" fill="${colors[o.color]}"/><text x="${x}" y="${y+3.1}" text-anchor="middle" fill="#132e29" font-family="monospace" font-size="9" font-weight="bold">${o.p}</text></g>`;if(FIX.keys.some(key=>stack.some(i=>key.color===i.color&&key.p===i.p)))s+=`<rect x="${x+6}" y="${y-2}" width="4" height="4" fill="#ffe080"/>`;}
+ const mark=preview||b;s+=`<rect x="${mark.x*k+1}" y="${mark.y*k+1}" width="17" height="17" fill="none" stroke="#fff9d9" stroke-width="2" ${preview?'stroke-dasharray="4 2"':''}/>`;
+ $('board').innerHTML=s;$('boardtitle').textContent=(preview?'Destination preview':'Recorded board')+' / t'+viewT;
+}
+function render(){
+ const b=bodies.find(b=>b.p===selected), a=FIX.actions.find(a=>a.action===action);
+ const preview=!combat&&selected===17;
+ drawChart();drawBoard(b,preview?a:null);
+ $('combat').setAttribute('aria-pressed',combat);$('bootstrap').setAttribute('aria-pressed',!combat);
+ $('role').textContent=combat?'Planned combat / erasure':preview?'Next action / preview':'Recorded body / p'+selected;
+ $('headline').textContent=combat?(selected===10+step*2?'Front at p'+selected:'Inspecting p'+selected):preview?(action==='I'?'Invert at t8':labels[action]+' into t7'):'Rook at t'+b.t;
+ $('desc').textContent=combat?(selected===10+step*2?'Suppose a shot hit p10 at t10. Each round the front erases two more bodies. Follow it through the inversion at t12.':'The front is at p'+(10+step*2)+'. The locator shows p'+selected+' at t'+b.t+'. '+(selected>=10 && selected<=10+step*2?'This body has been erased in the study.':'This body remains intact.')):preview?(action==='I'?'Your next body shares this tile and world turn with p17. It faces forward.':'Your next body is p18. World time steps back once. The dashed tile shows your choice before other players reveal.'):(selected===12||selected===13?'Bodies 12 and 13 share this tile at t12. Inverting adds the second body and turns the route back.':'Body '+selected+' remains on this tile at t'+b.t+'. Rook was walking '+(b.dir<0?'backward':'forward')+' through world time.');
+ $('count').textContent=combat?'+'+step:'04';$('warning').innerHTML=combat?'<b>Rounds since the example shot.</b> Hatched stations show the erased stretch of Rook’s personal route.':'<b>Rounds until your key is lost.</b> Amber’s grab at t6 sends a front toward your live body. It advances two key indices per round.';
+ $('position').textContent='Tile ('+(preview?a.x:b.x)+', '+(preview?a.y:b.y)+')';$('clocks').textContent=preview?'p17 → p18':'p'+selected+' / t'+b.t;
+ $('controls').innerHTML=combat?`<div class="action">${[0,1,2,3].map(i=>`<button data-step="${i}" aria-pressed="${i===step}">Round +${i}</button>`).join('')}</div>`:preview?`<div class="action">${Object.entries(labels).map(([k,name])=>`<button data-action="${k}" aria-pressed="${action===k}">${name}</button>`).join('')}</div>`:'<p><button class="btn" id="resume">Return to p17 ↗</button></p>';
+}
+function inspect(p){selected=p;render();document.querySelector('[data-p="'+p+'"]').focus({preventScroll:true});}
+$('chart').addEventListener('click',e=>{const n=e.target.closest('[data-p]');if(n)inspect(+n.dataset.p);});
+$('chart').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.target.closest('[data-p]')&&inspect(+e.target.closest('[data-p]').dataset.p);}});
+$('controls').addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.dataset.action)action=btn.dataset.action;else if(btn.dataset.step!==undefined){step=Number(btn.dataset.step);selected=10+2*step;}else selected=17;render();if(btn.dataset.action||btn.dataset.step!==undefined)document.querySelector('#controls [aria-pressed=true]').focus({preventScroll:true});});
+$('bootstrap').onclick=()=>{combat=false;selected=17;render();};$('combat').onclick=()=>{combat=true;step=0;selected=10;render();};render();
+</script>
+</body></html>

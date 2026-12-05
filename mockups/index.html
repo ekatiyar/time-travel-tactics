@@ -15,9 +15,28 @@
 .bundle{background:var(--surface-1);border-radius:12px;padding:14px 16px;margin:10px 0}
 .bundle h3{margin:0 0 6px;font-size:15px;color:var(--text-primary)}
 .bundle p{margin:0;font-size:13.5px;color:var(--text-secondary)}
+
+.directions{padding:clamp(14px,3vw,40px) 0 36px;border-bottom:1px solid var(--border);margin-bottom:32px}
+.directions h1{font:700 clamp(40px,6vw,84px)/.99 system-ui,sans-serif;letter-spacing:-.07em;max-width:18ch;margin:10px 0 18px}
+.directions>.mk-lede{max-width:78ch;margin-bottom:18px}.directions>.mk-lede a{color:inherit;text-underline-offset:3px}
+.directions>small,.design small{font:11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary)}
+.designs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:24px 18px}.design{grid-column:span 2;color:var(--text-primary);text-decoration:none;display:block;border-top:2px solid var(--text-secondary);padding-top:10px}.design:nth-child(-n+2){grid-column:span 3}
+.design img{width:100%;display:block;border:1px solid var(--border);border-radius:4px;margin:8px 0 10px;aspect-ratio:1.76;object-fit:cover;object-position:center 35%}.design h3{margin:0 0 5px;display:flex;justify-content:space-between;font-size:clamp(18px,2vw,28px);letter-spacing:-.04em;color:inherit}.design h3 span{font-weight:400}.design:hover h3{text-decoration:underline;text-underline-offset:4px}.design p{margin:0;line-height:1.5;color:var(--text-secondary);font-size:14px}.design strong{color:var(--text-primary)}
+@media(max-width:780px){.designs{grid-template-columns:1fr 1fr}.design,.design:nth-child(-n+2){grid-column:auto}}@media(max-width:520px){.designs{grid-template-columns:1fr}}
 </style></head>
 <body><main class="mk-page">
-<h1>UI design space for the bootstrap prototype</h1>
+<section class="directions" id="directions">
+<small>Time Travel Tactics / Interactive design studies</small>
+<h1>Five ways to play through time</h1>
+<p class="mk-lede">Rook is walking backward through t8. Another Rook already occupies that world turn. Each study gives you a different way to read that position and act on it. Reverse Cut follows a hypothetical combat variation. The <a href="#archive">earlier explorations</a> cover individual systems and the original interface. <a href="thumbs/design-overview.jpg">View the five designs side by side.</a></p>
+<div class="designs">
+<a class="design" href="22-field-view.html"><small>First person</small><img src="thumbs/22.png" alt="Rook sees their earlier self across a sunlit 3D yard"><h3>Parallax Yard <span>↗</span></h3><p>Stand inside p17 and look at p8. Try <strong>Step west</strong> and <strong>Invert</strong> to compare changing world turn with changing direction. The locator keeps the board visible when walls hide a body.</p></a>
+<a class="design" href="21-cutaway.html"><small>Isometric / spatial inspection</small><img src="thumbs/21.png" alt="Three architectural floors of a single battlefield suspended above each other"><h3>Architectural Cutaway <span>↗</span></h3><p>Lift a floor into focus and rotate three versions of the same battlefield. Inspect Rook and Ash on t8 to judge whether depth makes a recorded opponent easier to find.</p></a>
+<a class="design" href="19-turnstile-table.html"><small>Tabletop / turn planning</small><img src="thumbs/19.png" alt="Brass time dial and indexed pieces on a wooden game table"><h3>Turnstile Table <span>↗</span></h3><p>Turn a brass dial to inspect history, then seal a private move. A key on the edge of a piece shows exactly which side an opponent can rob.</p></a>
+<a class="design" href="18-return-line.html"><small>Route map / inversion</small><img src="thumbs/18.png" alt="A route bends back at world turn 12 while body numbers continue upward"><h3>Return Line <span>↗</span></h3><p>Inspect bodies 12 and 13 on the bend. Both occupy one tile at t12. Step a hypothetical erasure front around the bend to see which body it reaches next.</p></a>
+<a class="design" href="20-reverse-cut.html"><small>Film editing / combat review</small><img src="thumbs/20.png" alt="An inverted shot shown in a fixed camera view and a three-frame contact sheet"><h3>Reverse Cut <span>↗</span></h3><p>Scrub through an inverted shot one round at a time. The fixed camera lets you see whose recorded body was hit and how long their live body has left.</p></a>
+</div></section>
+<h2 id="archive">Earlier explorations</h2>
 <p class="mk-lede">Eighteen mockup pages exploring how the play screen could change, from small layout moves to a different picture of time. Every page draws the same engine-generated position so the ideas can be compared: meta-turn 17 of a 16x9 bootstrap match, you are Coral holding the key and walking backward, and Amber's older grab will take it from you in 4 turns.</p>
 <div class="mk-meta"><span>Mockups only, no implementation</span><span>Fixture from the real engine (shared/make-fixture.ts)</span><span>Dark and light via the toggle</span></div>
 
