@@ -106,7 +106,7 @@ describe('Timeline: frozen coverage', () => {
     assert.equal(c.counts, false);
     assert.equal(c.front, 10);
     assert.equal(b.front, 9);
-    // 8 and 9: both cover; 10: only broken c.
+    // The broken event alone covers 10.
     reads(t, 8, b);
     reads(t, 9, b);
     reads(t, 10, c);
@@ -182,8 +182,8 @@ describe('Timeline: creation-order sweep', () => {
   });
 });
 
-describe('Timeline: example 2 arithmetic', () => {
-  it('B at 3 and C at 9, one advance per turn from turn 20', () => {
+describe('Timeline: overtaking on a later turn', () => {
+  it('freezes the later front when the earlier event reaches its origin', () => {
     const t = tl();
     const b = t.record(3, 'b', T);
     const c = t.record(9, 'c', T);
@@ -280,7 +280,7 @@ describe('Timeline: digest', () => {
     b.record(3, 'b', T);
     b.advance(2);
     b.record(5, 'c', T);
-    // Same origins, fronts, turns and values; only c's counts differs.
+    // The timelines differ only in whether c is counting.
     assert.deepEqual(fronts(a.events()), fronts(b.events()));
     assert.deepEqual(counting(a.events()), [true, false]);
     assert.deepEqual(counting(b.events()), [true, true]);

@@ -16,8 +16,7 @@
 </style></head>
 <body><main class="mk-page p05">
 <h1>Spacetime cube</h1>
-<p class="mk-lede">Treat world time as a third spatial axis. Each world turn is a board layer; stack the layers vertically and draw every player's recorded bodies as a worldline threading through them. Inversion is a line that turns back down. A front is a plane cutting the stack. The current combined board is then just the top layer of this object, seen from above.</p>
-<div class="mk-meta"><span class="req">UI req: one combined board for present and history</span><span class="req">UI req: fronts and the hole between them</span><span>Open q: should a player see their own known future?</span><span>Also relevant: cycles as repeating bands</span></div>
+<p class="mk-lede">The cube stacks board positions by world turn. Each line follows one player.</p>
 
 <figure class="fig stage">
   <div class="frame" id="f1"></div>
@@ -47,32 +46,12 @@
 <div class="mk-prose"><ul>
 <li><strong>Default view</strong> is the flat top layer, exactly today's board. The cube is a mode you enter by dragging the board's edge downward, or with <kbd>Shift</kbd>+scroll.</li>
 <li><strong>Focus layer</strong> follows the world-turn scrub. Scrubbing in cube mode slides the opaque layer up and down the stack rather than swapping the board's contents, which makes "where was everyone at t5" a spatial question.</li>
-<li><strong>Moves are still chosen on the focus layer.</strong> Ghost previews (page 08) extend one layer up or down depending on your direction, which makes "backward players move down" tangible.</li>
+<li><strong>Moves are still chosen on the focus layer.</strong> Move previews extend one layer up or down depending on your direction, which makes "backward players move down" tangible.</li>
 <li><strong>Weapons mode:</strong> an erasure front and its restoration front become two planes with a shaded slab between them: the hole. A cycle is a periodic stack of slabs, which is the clearest picture of cycles I can think of.</li>
 </ul></div>
 
-<h2>Trade-offs</h2>
-<div class="mk-pc">
-  <div class="pro"><h3>Pros</h3><ul>
-    <li>The rules say time is a dimension you can walk through. This is the only view that draws it as one.</li>
-    <li>Fronts, holes, horizons, and same-turn interaction all have a literal geometric meaning: plane, slab, ceiling, same layer.</li>
-    <li>Spectacular for onboarding, replay, and a share card even if play stays 2D.</li>
-  </ul></div>
-  <div class="con"><h3>Cons</h3><ul>
-    <li>Occlusion. A 16x9 board with 72 bodies produces line spaghetti; the mock already needs offsets and glass layers to stay readable. A 24x13 board with four players and 40 turns will not.</li>
-    <li>Precision. Choosing a move on a tilted layer is error-prone; keep input on the flat view.</li>
-    <li>Cost. Rendering is fine in SVG for this size, but hit-testing, hover, and animation in oblique space are a new subsystem. WebGL is the honest answer for boards above 20x10, which is a big dependency for a Preact prototype.</li>
-    <li>Screen height. The stack needs the full viewport; it competes with the timeline instrument (page 02), which shows much of the same information in 260px.</li>
-  </ul></div>
-</div>
-
-<h2>What it answers</h2>
-<div class="mk-prose"><p>Answers the combined-board requirement in a stronger form than a look-back slider. It gives cycles and holes a picture, which the strip cannot do as well. It does not answer touch inspection or small screens, and it should not be the primary play surface.</p></div>
-
-<h2>Cost</h2>
-<div class="mk-prose"><p><strong>L</strong> for a playable version, <strong>M</strong> for the side-elevation variant, <strong>S</strong> for peek mode with CSS 3D transforms on the existing grid (the current board is a CSS grid; a <code>perspective</code> and <code>rotateX</code> on it plus cloned history layers gets most of the effect). Nothing here needs engine changes; the View already has every body with x, y, t, p.</p></div>
 </main>
-<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js"></script>
+<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js" data-theme></script>
 <script>
 (function(){
   const F = FIX, C = COLORS, el = MK.el;
@@ -92,7 +71,6 @@
       g.appendChild(el('path',{class:'layer'+(focus?' focus':fog?' fog':''),d:layerPath(P,t),opacity:fog?0.18:focus?0.8:0.2}));
       g.appendChild(el('text',{x:P(-0.5,F.h-0.5,t)[0]-8,y:P(-0.5,F.h-0.5,t)[1]+3,'text-anchor':'end',text:'t'+t,fill:focus?'var(--text-primary)':undefined}));
       if (fog) continue;
-      // walls on every layer, faint; full tiles on focus
       for (let y=0;y<F.h;y++) for (let x=0;x<F.w;x++){
         const wall = walls.has(x+','+y);
         if (!focus && !wall) continue;
@@ -115,7 +93,6 @@
         g.appendChild(el('path',{d:`M${p[0]+40},${p[1]+6} l0,${o.tz*2-4} l-4,-5 m4,5 l4,-5`,fill:'none',stroke:C[f.color].hex,'stroke-width':1.5}));
         g.appendChild(el('text',{x:p[0]+48,y:p[1]+o.tz+8,text:'2 layers / turn',fill:C[f.color].hex}));
       }
-      // worldline segments that end on this layer, plus beads
       for (const c of (o.showAll?F.roster:['C'])){
         const path = MK.path(c);
         path.forEach((b,i)=>{
@@ -132,7 +109,6 @@
         });
       }
     }
-    // cap marker
     if(!o.from){const top = P(-0.5,-0.5,o.fogTo); g.appendChild(el('text',{x:top[0]+20,y:top[1]-10,text:'… up to t'+F.cap+' (cap)',fill:'var(--text-muted)'}));}
     container.appendChild(svg); return svg;
   }
@@ -157,9 +133,7 @@
     container.appendChild(svg);
   }
   side(document.getElementById('f2'));
-  // Peek mode: last 4 layers fanned, using the cube projection with a steeper tilt
   cube(document.getElementById('f3'), 680, 300, {sx:30,sh:12,sy:9,tz:34,ox:80,oy:388,layers:F.me.t+1,fogTo:F.me.t+1,focus:F.me.t,showAll:true,from:F.me.t-3});
-  // hide the layers below t5 in the peek by covering: simplest is to note it in caption; instead trim: remove layer groups for t<5
   (function(){ const svg=document.querySelector('#f3 svg'); svg.setAttribute('viewBox','0 0 680 300'); })();
 })();
 </script>

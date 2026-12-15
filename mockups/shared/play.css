@@ -1,0 +1,46 @@
+@import "theme.css";
+:root {
+  --alert:var(--bad); --front-note:var(--bad); --survey-grid:var(--line); --wall-mark:var(--muted);
+  --ledger:var(--panel); --dock:var(--panel); --tray:var(--panel); --button:var(--tile);
+  --accent-ink:var(--bg); --action-ink:var(--bg);
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui,sans-serif }
+button {
+  cursor:pointer; font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line);
+  padding:8px 14px; border-radius:8px;
+}
+button:hover,button[aria-pressed=true] { border-color:var(--accent); color:var(--accent) }
+button:disabled { cursor:default; opacity:.55 }
+#board {
+  --surface-0:var(--bg); --surface-1:var(--tile); --text-primary:var(--ink);
+  --mono:ui-monospace,monospace; --key:#ffd441;
+}
+#board .wall { opacity:1 }
+#board .legal { cursor:pointer }
+.legal rect { fill:transparent; stroke:var(--accent); stroke-width:1.5 }
+.legal text { fill:var(--accent); font-size:19px }
+.legal:hover rect, .legal:focus rect, .legal[aria-pressed=true] rect { fill:var(--accent) }
+.legal:hover text, .legal:focus text, .legal[aria-pressed=true] text { fill:var(--bg) }
+#timeline { display:flex; height:104px; touch-action:pan-y; user-select:none }
+#timeline[hidden] { display:none }
+#timeline button {
+  flex:1; min-width:0; padding:0; display:grid; justify-items:center; align-items:center;
+  grid-template-rows:24px repeat(4,1fr); border:0; border-radius:5px;
+  background:transparent; color:var(--muted); font:12px ui-monospace,monospace;
+}
+#timeline button:is(:hover,[aria-current=true]) {
+  color:var(--ink); background:color-mix(in srgb,var(--accent) 18%,transparent);
+}
+#timeline button[aria-current=true] { box-shadow:inset 0 2px var(--accent) }
+#timeline span { display:flex; gap:1px }
+#timeline i { width:7px; height:7px; border-radius:50%; border:1.5px solid }
+#timeline i.forward { background:currentColor }
+#timeline .players {
+  display:grid; align-items:center; padding-top:24px; width:42px; color:var(--muted); font:11px system-ui;
+}
+#timeline .turns { display:flex; flex:1; min-width:0 }
+@media (max-width:520px) {
+  #timeline span { gap:0 }
+  #timeline i { width:5px; height:5px; border-width:1px }
+}

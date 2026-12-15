@@ -1,7 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>11 Mobile portrait · tbtt mockups</title><link rel="stylesheet" href="shared/mock.css">
 <style>
-/* Scoped to #p11 so nothing leaks into the shared chrome. */
 #p11 .phones{display:flex;flex-wrap:wrap;gap:20px;justify-content:center}
 #p11 .phone{position:relative;flex:none;width:390px;height:844px;border-radius:44px;overflow:hidden;
   background:var(--surface-0);border:1px solid var(--btn-border);
@@ -85,8 +84,7 @@
 </style></head>
 <body><main class="mk-page" id="p11">
 <h1>Mobile portrait</h1>
-<p class="mk-lede">On a 390px phone the whole prototype is one scrolling column: the board sits mid-page at about 320px wide and the D-pad is two screens below it, so choosing a move means scrolling away from the thing you are choosing on. This direction fixes the board to the top at full width, puts every control in the thumb zone, and moves the two things that need space, the log and the per-player timeline, into a drawer. Inspection becomes a long press that opens a bottom sheet, which is the open question this page exists to answer.</p>
-<div class="mk-meta"><span class="req">UI req: timeline strip with each playhead and direction</span><span class="req">UI req: identity and personal index on every body</span><span>Open question: how should touch users inspect a history body</span></div>
+<p class="mk-lede">Open the timeline or inspect a body while keeping movement controls within reach.</p>
 
 <h2>Three states of one screen</h2>
 <figure class="fig">
@@ -236,45 +234,12 @@
   </figure>
 </div>
 
-<h2>Trade-offs</h2>
-<div class="mk-pc">
-  <div class="pro"><h3>Pros</h3><ul>
-    <li>The board and the controls are on screen together. Today they are 900px apart on a 390px phone, which is the single biggest mobile problem.</li>
-    <li>Nothing is cut. The log, the per-player timeline and the world-turn and look-back controls all live in the drawer at full width, where they are easier to read than in the desktop right column.</li>
-    <li>Long press plus a bottom sheet is the standard touch idiom for "tell me about this", so it needs no teaching, and the sheet has room for the front explanation that will not fit in a tooltip.</li>
-    <li>The sheet is a real answer to inspection on touch and it also works with a mouse, so desktop and mobile can share one inspector rather than two.</li>
-    <li>Tap targets are honest: 96&times;56 buttons and a 60px commit, all above the 44px minimum.</li>
-  </ul></div>
-  <div class="con"><h3>Cons</h3><ul>
-    <li>Swipe down on your body to invert collides with swipe down on the D-pad to move south, and with the system pull-to-refresh gesture in a browser. It needs the swipe to start on the body itself and a visible confirm step.</li>
-    <li>The sheet covers the D-pad, so inspecting during your turn hides your controls. It has to be dismissible with one thumb and must not clear a pending choice.</li>
-    <li>Personal index on every body, a stated UI requirement, is not met at 22px. Only the live body keeps a numeral; the rest need a press.</li>
-    <li>A 22px cell is half the 44px touch minimum, so the press target has to be padded and two bodies on neighbouring tiles will be mis-hit. On a stacked tile the sheet must offer both bodies.</li>
-    <li>Three surfaces can be open at once, sheet over drawer over board, and the dismiss order has to be defined.</li>
-    <li>Landscape is not solved here. In landscape the board wants the left two thirds and the thumb zone moves to both edges, which is a different layout, not this one rotated.</li>
-  </ul></div>
-</div>
-
-<h2>What it answers</h2>
-<div class="mk-prose">
-<p>It answers <strong>how should touch users inspect a history body</strong>: long press for 400ms, bottom sheet, six fields, dismiss by dragging down. The sheet is the only place a recorded body's personal index appears on a phone, which makes inspection load-bearing rather than optional, so the press target and the stacked-tile case have to be built properly.</p>
-<p>It keeps <strong>a timeline strip with each playhead and direction</strong> at full width in the collapsed state and gives each player a row in the drawer, where the key band and the front are visible together.</p>
-<p>It leaves <strong>identity and personal index on every body</strong> unmet at phone size, and says so with numbers rather than hiding it. It does not address erasure and restoration fronts, which have no mobile-specific answer yet, and it does not solve boards larger than about 18 columns without a zoomed viewport, which is a separate direction.</p>
-</div>
-
-<h2>Cost</h2>
-<div class="mk-prose">
-<p><strong>M.</strong> The layout is <code>ui.tsx</code> and <code>style.css</code> only. Today's <code>@media(max-width:1120px)</code> rule already collapses the three columns into one and reorders the board first; this replaces that with a fixed grid of HUD, board, strip, drawer and pad, plus <code>position:sticky</code> on the pad. The HUD is a recomposition of strings the view already provides.</p>
-<p>The sheet reuses whatever the inspector on page 09 becomes; the mobile-specific work is the long-press detector, a pointer handler with a 400ms timer and a 10px movement cancel, and hit padding on bodies. The drawer is a transform on a fixed panel with two snap points.</p>
-<p>Two things need the engine view rather than CSS. The per-body front answer, "this body is hit in 4 turns", needs the front matched back to a body by colour and index, the same lookup page 17 needs. The minimum sizes, a 2px trail dot floor and a 5px key square, mean the board renderer needs a floor per mark instead of pure <code>cqmin</code> scaling, which is a change to the cell CSS in <code>style.css</code> and nothing else. A pinch-zoomed viewport for boards past 18 columns is the one item here that is genuinely L, and it is not needed for 16&times;9.</p>
-</div>
 </main>
-<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js"></script>
+<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js" data-theme></script>
 <script>
 (function(){
   const F=MK.F, C=MK.C, el=MK.el;
 
-  // ---- board tuning for 22px cells ----
   function bumpTrails(api,r){
     api.layers.trails.querySelectorAll('circle').forEach(function(c){
       c.setAttribute('r',r); c.setAttribute('stroke-width',1.3);
@@ -315,7 +280,6 @@
     return api;
   }
 
-  // ---- A: play ----
   (function(){
     const api=phoneBoard(document.getElementById('bd-a'),8);
     MK.strip(document.getElementById('st-a'),{focusT:8,lookBack:4,width:320});
@@ -327,7 +291,6 @@
       opacity:0.85,class:'swipe'}));
   })();
 
-  // ---- B: inspection ----
   (function(){
     const api=phoneBoard(document.getElementById('bd-b'),11);
     MK.strip(document.getElementById('st-b'),{focusT:11,lookBack:4,width:320});
@@ -336,17 +299,14 @@
       stroke:'var(--text-primary)','stroke-width':2}));
     api.layers.top.appendChild(el('circle',{cx:x,cy:y,r:9,fill:'none',stroke:'var(--text-primary)',
       'stroke-width':1.6,class:'press'}));
-    // finger
     api.layers.top.appendChild(el('circle',{cx:x+2,cy:y+3,r:13,fill:'var(--text-primary)',opacity:0.18}));
   })();
 
-  // ---- C: drawer ----
   (function(){
     phoneBoard(document.getElementById('bd-c'),8);
     const host=document.getElementById('rows-c');
     const W=366, LAB=54, span=F.me.horizon+1, colW=(W-LAB-16)/span; // t0..t12
     const rowH=26, svg=el('svg',{viewBox:'0 0 '+W+' '+(rowH*4+16),width:W,style:'display:block'});
-    // header ticks
     for(let t=0;t<span;t+=2){
       svg.appendChild(el('text',{x:LAB+t*colW+colW/2,y:9,'text-anchor':'middle','font-family':'var(--mono)',
         'font-size':9,fill:'var(--text-muted)',text:'t'+t}));
@@ -368,7 +328,6 @@
         svg.appendChild(el('rect',{x:LAB+a*colW+0.8,y:y+19,width:(z-a+1)*colW-1.6,height:3.5,rx:1.75,
           fill:'var(--key)'}));
       }
-      // playhead
       const lb=MK.live(c);
       if(lb) svg.appendChild(el('circle',{cx:LAB+lb.t*colW+colW/2,cy:y+12,r:4.5,
         fill:lb.dir===F.me.dir?C[c].hex:'var(--surface-1)',stroke:C[c].hex,'stroke-width':1.6}));

@@ -1,29 +1,18 @@
+import { match, step } from './helpers/match.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Match } from '../play/src/engine/index.js';
+import type { Match } from '../play/src/engine/index.js';
 import type { ConfigInput } from '../play/src/engine/index.js';
 import { instrumentAt } from '../play/src/instrument.js';
 import { MAX_LANES } from '../play/src/lanes.js';
 
-type MatchInstance = ReturnType<typeof Match.fromConfig>;
-
 const WIDTH = 900;
 
-function cfg(over: Partial<ConfigInput> = {}): ConfigInput {
-  return { mode: 'sandbox', w: 7, h: 7, wallPct: 0, seed: 'test', roster: ['C', 'P'], ...over };
-}
-
-// Everyone holds, so every colour's world turn climbs by one and nobody blocks anybody.
-function held(turns: number, over: Partial<ConfigInput> = {}): MatchInstance {
-  const m = Match.fromConfig(cfg(over));
-  for (let i = 0; i < turns; i++) {
-    const turn = m.currentTurn(), hash = m.stateHash();
-    for (const color of cfg(over).roster) {
-      const r = m.submit({ turn, color, action: 'H', hash });
-      assert.ok(r.ok, `hold ${color} on turn ${turn}: ${r.error}`);
-    }
-  }
+function held(turns: number, over: Partial<ConfigInput> = {}): Match {
+  const m = match(over);
+  const actions = Object.fromEntries(m.config().roster.map(color => [color, 'H']));
+  for (let i = 0; i < turns; i++) step(m, actions);
   return m;
 }
 
@@ -75,7 +64,7 @@ describe('instrumentAt: ticks', () => {
     assert.deepEqual(inst.ticks, [0, 5, 10, 15, 20]);
   });
 
-  it('keeps labels sparse beyond the former turn limit', () => {
+  it('shows at most 13 labels at a 10,000-turn horizon', () => {
     const view = held(1).view('C');
     view.me.horizon = 10000 as typeof view.me.horizon;
     const inst = instrumentAt(view, WIDTH);

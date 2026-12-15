@@ -52,7 +52,6 @@ export function validName(s: unknown): s is string {
 export type Config = {
   mode: ModeId; w: number; h: number; wallPct: number; seed: string; roster: Color[];
 };
-// Unvalidated configuration from forms, codes, and exports.
 export type ConfigInput = {
   mode: string; w: number; h: number; wallPct: number; seed: string;
   roster: readonly string[];
@@ -91,7 +90,7 @@ export type View = ModeView & {
   mode: ModeId;
   w: number; h: number; seed: string;
   turn: MetaTurn; outcome: Outcome; hash: string;
-  roster: Color[]; priority: Color[]; pending: Color[];
+  roster: Color[]; priority: Color[];
   walls: Vec[];
   spawns: Partial<Record<Color, Vec>>;
   center: Vec;
@@ -104,7 +103,6 @@ export type View = ModeView & {
   actions: ActionOffer[];
 };
 
-// What the core hands a mode after movement resolves.
 export type TurnContext = {
   cfg: Config;
   turn: MetaTurn;
@@ -118,18 +116,21 @@ export type TurnContext = {
   events: TurnEvent[];
 };
 
+export type VisibleBoard = {
+  center: Vec;
+  latest: Partial<Record<Color, number>>;
+  bodyAt(color: Color, p: number): Body | undefined;
+};
+
 export type Mode<S> = {
   id: ModeId;
   init(cfg: Config): S;
   afterTurn(s: S, turn: TurnContext): void;
   outcome(s: S, turn: TurnContext): Outcome;
   digest(s: S): string;
-  view(s: S, turn: TurnContext, horizon: WorldTurn): ModeView;
+  view(s: S, board: VisibleBoard, horizon: WorldTurn): ModeView;
 };
 
-export type DecodedAction = {
-  turn: MetaTurn; color: Color; action: Action; hash: string; name: string | null;
-};
 export type DecodedExport = {
   config: Config; log: LogEntry[]; names: Partial<Record<Color, string>>;
 };

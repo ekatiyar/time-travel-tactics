@@ -13,7 +13,7 @@ main{max-width:1600px;margin:auto;padding:30px 4vw 36px}.mast{display:flex;align
 </style>
 </head>
 <body>
-<header><div class="brand"><svg viewBox="0 0 36 23" aria-hidden="true"><path d="M1 3h25a8 8 0 0 1 0 16H7m6-6-6 6 6 4" fill="none" stroke="#f4edda" stroke-width="4"/></svg>TIME TRAVEL TACTICS</div><a href="index.html">← Mockup gallery</a></header>
+<header><div class="brand"><svg viewBox="0 0 36 23" aria-hidden="true"><path d="M1 3h25a8 8 0 0 1 0 16H7m6-6-6 6 6 4" fill="none" stroke="#f4edda" stroke-width="4"/></svg>TIME TRAVEL TACTICS</div></header>
 <main>
 <div class="mast"><div><div class="eyebrow">Rook / Personal route atlas</div><h1>Return Line</h1></div><div class="mode" aria-label="Scenario"><button id="bootstrap" aria-pressed="true">Bootstrap</button><button id="combat" aria-pressed="false">Combat study</button></div></div>
 <div class="layout"><section class="diagram"><div class="diatop"><div class="sectionlabel"><span class="roundel">R</span> Rook · Coral line</div><small>Detail from t7 to horizon t12</small></div>
@@ -74,4 +74,5 @@ $('chart').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.pre
 $('controls').addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.dataset.action)action=btn.dataset.action;else if(btn.dataset.step!==undefined){step=Number(btn.dataset.step);selected=10+2*step;}else selected=17;render();if(btn.dataset.action||btn.dataset.step!==undefined)document.querySelector('#controls [aria-pressed=true]').focus({preventScroll:true});});
 $('bootstrap').onclick=()=>{combat=false;selected=17;render();};$('combat').onclick=()=>{combat=true;step=0;selected=10;render();};render();
 </script>
+<script src="shared/nav.js"></script>
 </body></html>

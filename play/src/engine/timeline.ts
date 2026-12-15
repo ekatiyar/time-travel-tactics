@@ -5,8 +5,7 @@ export type TimelineEvent<V> = {
 };
 export type Reading<V> = { event: TimelineEvent<V>; offset: number };
 
-// One entity's tape: events whose fronts sweep forward from their origin,
-// breaking any counting event whose origin they pass.
+// A front breaks events whose origins it crosses.
 export class Timeline<V> {
   private _events: TimelineEvent<V>[] = [];
   private _show: (v: V) => string;

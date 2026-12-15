@@ -1,0 +1,12 @@
+.gallery-nav {
+  display:flex; align-items:center; height:36px; padding:0 8px; gap:4px;
+  background:#212328; color:#e4e6ed; font:13px/1 system-ui,sans-serif;
+  letter-spacing:normal; text-transform:none; box-sizing:border-box;
+}
+.gallery-nav strong { flex:1; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.gallery-nav a,.gallery-nav button {
+  background:none; color:inherit; text-decoration:none; font:inherit;
+  padding:0 9px; min-height:0; line-height:32px; border:0; cursor:pointer;
+}
+.gallery-nav a[title] { font-size:18px }
+.gallery-nav :is(a,button):hover { background:#41454e }

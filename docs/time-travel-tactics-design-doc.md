@@ -1,32 +1,26 @@
 # Time Travel Tactics design
 
-The game is turn-based tactics where every action leaves a body in history. Bodies are real targets. Time travel creates more of your bodies, giving you more presence and more risk.
+Each successful action leaves a body on the board at a particular world turn. Travelling back through time lets you encounter those bodies and steal keys from them.
 
-[`prototypes.md`](prototypes.md) tracks what exists. [`open-questions.md`](open-questions.md) tracks decisions still needed.
-
-## Direction
-
-Players choose a weapon and a time mechanic. Inversion is the first time mechanic. Time charges and Loop are future options.
-
-Bootstrap is the first mode with a winner, see [Bootstrap](#bootstrap). The first complete game should support a networked two-player match, a gun, erasure and restoration fronts, clear front visualisation, and solo puzzles. Mines, grenades, three or more players, matchmaking, and other time mechanics come later.
+See [Playing](playing.md) for controls, [Prototype status](prototypes.md) for implemented features and [Open questions](open-questions.md) for undecided rules.
 
 ## Prototype sessions
 
-Sessions use trusted peers. A transferable host coordinates seats and readiness; each browser resolves and commits whole turns locally from the agreed snapshot and verified actions. Resume links save completed turns and player names. Peers do not transfer histories or roll back completed turns. Players resolve snapshot disagreements by opening the same resume link. See [Playing](playing.md#start-a-match) for setup and recovery.
+Two to four friends play through a trusted host browser. The host assigns seats and collects actions. Each browser resolves the completed turn and checks its state hash. Guests replay the full history when joining or recovering. Hosting transfers in colour order when the host leaves. Invitations identify live rooms. Resume links contain completed turns and player names. See [Playing](playing.md#start-a-match) for setup and recovery.
 
 ## Clocks and playheads
 
 - World time (`t`) records positions on the shared timeline.
-- Meta time (`m`) advances once per round. Players cannot travel through it.
-- Personal index (`p`) counts actions taken by one player. It advances each time that player acts, regardless of their direction through world time.
+- The match turn or meta-turn (`m`) advances once per round, even if a player gets stuck.
+- Personal index (`p`) counts bodies a player has added since spawning. It advances on inversion and stays put on a stuck turn.
 
-Each player has a playhead: a world turn and a direction. On an action, their playhead moves one world turn in that direction unless the action is inversion. Their personal index always advances.
+Each player has a playhead with a world turn and a direction. A move or hold advances it one turn in that direction unless the player gets stuck.
 
-Players have separate presents after an inversion. A player can shoot another player's live body only when their playheads share a world turn.
+After an inversion, players can have different world turns in the same round.
 
 ## Inversion
 
-Inversion flips a playhead's direction without spending a world turn. The forward body remains in history. An inverted player can therefore overlap their own earlier body and may invert again at `t0`.
+Inversion flips a playhead's direction without spending a world turn. The previous body remains in history. An inverted player can therefore overlap their own earlier body and may invert again at `t0`.
 
 Forward players can extend the timeline. Inverted players move through known history toward `t0`.
 
@@ -38,13 +32,13 @@ Recorded opponents beyond the horizon do not block move selection. If a blind mo
 
 ### Board rules
 
-Walls block movement. At a world turn:
+Walls block movement. These rules apply at each world turn.
 
 1. Different players cannot occupy the same tile.
 2. Inversion may add one player's bodies to a tile they already occupy.
 3. A move or hold cannot enter a tile that any body already occupies.
 
-Inversion is always legal because it keeps the player on their recorded tile. Repeated inversions are legal. They freeze the player's horizon while adding targets to their timeline.
+Inversion is always legal because it keeps the player on their recorded tile. Repeated inversions are legal. They add bodies without extending the horizon.
 
 At `t0`, an inverted player cannot move or hold into an earlier world turn. They can invert.
 
@@ -55,16 +49,16 @@ Players choose actions simultaneously. A public, seed-derived priority order res
 - A holder keeps its tile against an arriving mover.
 - When movers contest a tile, the highest-priority mover takes it. Other movers hold instead.
 - A bounced mover becomes a holder. Resolve again until no mover contests a holder.
-- If holders converge on a tile, priority decides.
-- A player whose fallback tile is already recorded to another player is stuck. Their playhead and personal index do not advance.
+- If holders converge on a tile, the highest-priority holder takes it. The others get stuck.
+- A player gets stuck if any recorded body occupies their fallback tile, even their own. They create no body. Their playhead and personal index stay put.
 
 ## Bootstrap
 
-Bootstrap is the first mode with a winner. It has no weapons. Sandbox keeps only the movement rules and has no winner or turn limit.
+Bootstrap adds a key and a win condition to the movement rules. Sandbox uses the same board and movement rules with no winner or turn limit.
 
 ### Board
 
-Spawns sit one tile in from each corner: Coral at (1, 1), Purple at (w-2, h-2), Teal at (w-2, 1), Amber at (1, h-2). The smallest board is 5x5. The center is (floor(w/2), floor(h/2)). Wall generation keeps spawns, their four neighbours, and the center clear. These rules apply in both modes.
+Spawns sit one tile in from each corner. Coral starts at (1, 1), Purple at (w-2, h-2), Teal at (w-2, 1), Amber at (1, h-2). Each dimension ranges from 5 to 64 tiles. The center is (floor(w/2), floor(h/2)). Wall generation keeps spawns, their four neighbours, and the center clear.
 
 Wall candidates are shuffled by seed. A wall is added only if every spawn and the center remain connected. Lower densities use a prefix of the same accepted walls, so increasing density never removes walls. Other floor tiles need not all connect.
 
@@ -72,38 +66,42 @@ Density requests range from 0 to 45 percent. The requested wall count is floor(w
 
 ### The key
 
-One key starts at the center at `t0`. The key has its own timeline. Index `i` reads either "at the center at world turn `i`" or a holder body with a key side. A grab at index `i` by body `(c, p)` makes index `i + d` read body `(c, p + d)` with the same side, for as long as the grab's front covers it. A body holds a key when some index reads it. Several indices can read the same body, so one body can temporarily carry several incarnations of the key.
+The key starts at the center at `t0`. Each index `i` on the key's timeline identifies either the center at world turn `i` or a holder's body and the side carrying the key.
 
-The key side is the direction the key came from: toward the center after a pickup, toward the victim after a steal. It never rotates, and inversion does not change it.
+If a body at personal index `p` grabs the key at index `i`, the grab links key index `i + d` to body `p + d` as its front advances. Several key indices can point to the same body. Each counts as one incarnation.
+
+The key faces the center after a pickup or the victim after a steal. Inversion leaves that side unchanged.
 
 ### Grab
 
-After movement resolves, each body created this meta-turn is checked in priority order. It grabs when it stands on a grab tile at its world turn and no grab has been recorded at the affected key index this turn. Already holding one or more incarnations does not prevent a grab. Every action counts, including hold and invert. A stuck player creates no body and cannot grab.
+Check newly created bodies in priority order after movement. A hold or inversion can trigger a grab. A stuck player creates no body and cannot grab. A player can collect additional incarnations while holding the key.
 
-The grab tiles at world turn `t` are:
+- Pick up the key from any orthogonal neighbour of the center at world turn `t` if key index `t` still points to the center.
+- Steal from a live or recorded opponent by standing one tile away on their key side at the same world turn. If several opponents expose keys, take from the body with the highest personal index. Take all exposed incarnations on that side in ascending key index order.
 
-- The four tiles orthogonally beside the center, while the key's index `t` reads the center.
-- The single tile beyond the holder's key side, while a body of another colour holds the key at `t`. The victim can be live or recorded.
-
-Two colours grabbing the unheld key at the same world turn resolve by priority order. The loser's grab is not recorded. Grabs at different world turns both record. When several opponent bodies beside the thief face it with their key side, the thief takes from the highest personal index. It takes every incarnation on the side facing the thief and records those key indices in ascending order. Other sides remain held. A player cannot steal from their own bodies.
-
-Past-self key handoffs are not planned. Recorded selves do not take new actions or grab again when key holdings change. Fronts still change historical holdings, and recorded opponents can still be robbed.
+Only the first grab of each key index in a round counts. Players can grab different indices in the same round. Recorded bodies cannot grab again or accept handoffs from their future selves.
 
 ### Fronts
 
-A grab at key index `i` starts a front at `i`; a steal of several incarnations starts one front per stolen index. After this turn's grabs, every counting front advances two indices, in creation order. The front rewrites what later bodies carry: indices it has covered read the new holder. When a front passes the origin of a later grab, that grab breaks. Its bodies lose the key from that index on, and its own front freezes. Broken grabs never recover in bootstrap, so there is no restoration and no cycle.
+Each grabbed index starts a front. After grabs, active fronts advance two key indices in creation order. Each front transfers the indices it covers to the new holder.
 
-Because the key and its holder advance together, a front at key index `i` sits on the holder's body at `p + (i - origin)`. A live body loses an incarnation on the meta-turn the front reaches it, and loses the key only when no incarnations remain. Until then each incarnation is real: it can be stolen and any one can win. A grab overtaken later still records, then breaks when the older front passes it, even on the same meta-turn.
+When a front crosses another grab's origin, that grab breaks and its front stops. The displaced holder keeps each incarnation until the advancing front reaches the body carrying it. Until then it can be stolen or used to win. Broken grabs never recover in Bootstrap.
 
-Example: A grabs at `t5` on meta-turn 5. On meta-turn 20 an inverted B grabs at `t3`. B's front covers indices 4 and 5 that turn, so A's grab breaks and A's later bodies lose the key two per meta-turn as the front reaches them. If C also grabs at `t9` on meta-turn 20, B's front reaches 9 on meta-turn 22 and C's live body loses the key on meta-turn 24.
+For example, A grabs at `t5` on match turn 5. On match turn 20, B grabs at `t3` while moving backward. B's front covers indices 4 and 5 that turn, breaking A's grab. It reaches two more indices each round. If C grabs at `t9` on match turn 20, B's front reaches index 9 on turn 22 and catches C's live body on turn 24 if C keeps adding a body each round.
 
 ### Win
 
 After fronts advance, every player whose live body is at `t0` on a tile orthogonally next to their own spawn tile while holding a key wins. Any action qualifies and the direction does not matter. A stationary or stuck live body is checked too. Players qualifying on the same meta-turn share victory. A front that removes a player's final incarnation that turn disqualifies them.
 
-The match ends at once, even if a front is still travelling. Historical goal visits do not qualify. There is no turn limit; play continues until someone wins.
+The match ends at once, even if a front is still travelling. Historical goal visits do not qualify. There is no turn limit.
 
-## Death and fronts
+## Planned combat
+
+The following rules describe a proposed combat mode. Neither Sandbox nor Bootstrap includes combat. Players would choose a weapon and a time mechanic. The first version would pair a gun with inversion in a two-player match.
+
+### Death and fronts
+
+Players can target another player's live body only when both playheads share a world turn.
 
 The timeline is not re-simulated. Death propagates along a player's personal timeline.
 
@@ -113,13 +111,13 @@ If an erased shooter would have fired a shot, that shot unfires. The original vi
 
 Fronts always move forward through personal time. An inverted player's front follows their forward path, turns at inversion, then travels backward through world time along their inverted path.
 
-## Death as a moving hole
+### Death as a moving hole
 
 An erasure front and a restoration front define a hole in a player's personal timeline. While the hole covers their present, they take no turns and cannot be shot. Meta time continues.
 
 The delay before a counter-kill determines the hole's width. A fast counter restores the victim quickly. A slow counter leaves them inactive longer. When restoration reaches the present, the player resumes at the personal index where they stopped.
 
-## Winning
+### Winning
 
 A player loses when an erasure front reaches their present without a restoration front behind it. A live-body shot ends the match immediately.
 
@@ -127,21 +125,21 @@ With fronts advancing by two indices and living players by one, an inbound front
 
 There is no meta-turn cap or win by surviving-body count. Stalled matches can continue indefinitely.
 
-## Cycles
+### Cycles
 
 A cycle occurs when each of two shots depends on the other shooter's death. It is possible when each shooter has a higher personal index than the body targeted by the other shot.
 
 Cycles are legal. Alternating erasure and restoration fronts create repeated dead and alive windows. The planned two-index front rate yields six active indices followed by six erased indices. A cycle cannot kill because restoration always follows erasure.
 
-Players can break a cycle by:
+Three tactics can break a cycle.
 
 1. Hitting below its earliest kill point.
 2. Covering its live window with a second, offset erasure front.
 3. Using a third player who is outside the cycle.
 
-## UI requirements
+### UI requirements
 
-The UI must make these facts easy to read:
+The combat view needs the following information.
 
 - A timeline strip with each playhead and direction.
 - Player identity and personal index on every body.
@@ -154,16 +152,16 @@ Use one combined board for present and history. The player chooses a focus world
 
 ## Future mechanics
 
-- Time charges: players bank actions, then spend charges to jump back and branch reality.
-- Loop: players return to world turn zero.
-- Weapons: gun first, then mines and grenades.
-- Solo puzzles: beat a fixed opponent record.
+- Time charges let players bank actions and spend them to branch history.
+- Loop returns players to world turn zero.
+- Mines and grenades follow the gun.
+- Solo puzzles challenge players to beat a recorded opponent.
 
 Different time mechanics in one match need a separate design.
 
 ## Implementation constraints
 
 - Resolve matches deterministically.
-- Store initial state and each player's actions by personal index.
-- Represent a front by its personal index, owner, and origin.
+- Store the initial configuration and one set of actions per completed match turn. Personal indices identify bodies and can repeat across stuck turns.
+- Track fronts by owner, origin and position on the relevant timeline.
 - Evaluate cycles from their origin, period, and phase instead of growing stored state.

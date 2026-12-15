@@ -10,10 +10,6 @@
 #p21>h1{font-size:21px;margin-bottom:2px}
 #p21 .mk-lede{max-width:760px;font-size:14px;margin-bottom:9px}
 #p21 .introline{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#p21 .gallery{font:11px var(--mono);color:var(--text-secondary);text-decoration:none}
-#p21 .gallery:hover{color:var(--text-primary)}
-#p21 .mk-meta{margin-bottom:13px}
-#p21 .mk-meta span{font-size:10.5px;padding:1px 8px}
 #p21 .control{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #p21 .control b{font:11px var(--mono);letter-spacing:.08em;color:var(--text-muted);margin-right:4px}
 #p21 .control .btn{font-size:12px;padding:5px 9px}
@@ -67,14 +63,9 @@
 #p21 .fig .frame{border:0;border-radius:0;padding:0;background:#222124}
 #p21 .fig figcaption{margin:0;padding:10px 14px;border-top:1px solid var(--border)}
 #p21 .callouts{padding:9px 14px 12px}
-#p21 .other{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-#p21 .mini{border:1px solid var(--border);border-radius:10px;padding:14px;background:var(--surface-1)}
-#p21 .mini h3{margin:0 0 8px}
-#p21 .mini p,#p21 .mini li{font-size:12.5px;color:var(--text-secondary)}
-#p21 .mini ul{padding-left:17px;margin:5px 0}
 #p21 .hot{color:#f1c27d}
 @media(max-width:930px){#p21 .viewport{grid-template-columns:1fr}#p21 .world{border-right:0;border-bottom:1px solid #ffffff18}#p21 .inspector{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}#p21 .inspector .legend{margin-top:0}}
-@media(max-width:620px){#p21.mk-page{padding:12px 12px 50px}#p21 .inspector{display:flex}#p21 .other{grid-template-columns:1fr}#p21 .controls{align-items:flex-start}#p21 .control{width:100%}#p21 .timebar{width:100%;justify-content:space-between;gap:3px}#p21 .timebar .label{font-size:8px;margin-right:0}#p21 .timebar .btn{font-size:9px;padding:4px 5px}#p21 .status{font-size:9px}#p21 .worldcaption{font-size:8px;bottom:7px;left:8px}#p21 .axes{font-size:7px;gap:6px;left:8px;top:7px}#p21 .axes i{width:9px}}
+@media(max-width:620px){#p21.mk-page{padding:12px 12px 50px}#p21 .inspector{display:flex}#p21 .controls{align-items:flex-start}#p21 .control{width:100%}#p21 .timebar{width:100%;justify-content:space-between;gap:3px}#p21 .timebar .label{font-size:8px;margin-right:0}#p21 .timebar .btn{font-size:9px;padding:4px 5px}#p21 .status{font-size:9px}#p21 .worldcaption{font-size:8px;bottom:7px;left:8px}#p21 .axes{font-size:7px;gap:6px;left:8px;top:7px}#p21 .axes i{width:9px}}
 #p21 svg text{font-family:var(--mono)}
 #p21 .slice{transition:opacity .35s ease,transform .35s ease}
 #p21 .combat-beam{filter:drop-shadow(0 0 6px #ffc47b);animation:beamPulse 1.8s ease-in-out infinite alternate}
@@ -84,8 +75,7 @@
 </head>
 <body>
 <main class="mk-page" id="p21">
-<div class="introline"><div><h1>Architectural cutaway</h1><p class="mk-lede">A warm, inhabitable model of one shared place across three world turns. Orbit it, lift a chamber, and inspect a proposed contact.</p></div><a class="gallery" href="index.html">← Gallery</a></div>
-<div class="mk-meta"><span class="req">Combined board: present + history</span><span>Combat contact is a future concept</span></div>
+<div class="introline"><div><h1>Architectural cutaway</h1><p class="mk-lede">A warm, inhabitable model of one shared place across three world turns. Orbit it, lift a chamber, and inspect a proposed contact.</p></div></div>
 
 <figure class="fig hero">
   <div class="topline"><div class="brand"><i class="sunmark"></i>THE CHRONICLE / MODEL 04</div><div class="status">BOOTSTRAP · ROUND 17 · 16 × 9</div></div>
@@ -118,15 +108,6 @@
   </ul>
 </figure>
 
-<h2>What the depth buys</h2>
-<div class="other">
-  <section class="mini"><h3>Good at</h3><ul><li>Following a body as it crosses adjacent world turns.</li><li>Showing inversion stacks as real figures on separate chambers.</li><li>Making walls and enclosure feel physical and memorable.</li><li>Giving combat inspection a spatial target relationship.</li></ul></section>
-  <section class="mini"><h3>Still unresolved</h3><ul><li>Occlusion remains expensive: a tall wall can hide a pawn on another slice.</li><li>Orbiting changes the screen direction of movement controls.</li><li>Fronts move along personal index, not world depth; they need a separate overlay.</li><li>At 16×9, this is an art-directed overview. Precise move selection needs a zoomed chamber or a flat tactical view.</li></ul></section>
-</div>
-<h2>What it answers</h2>
-<div class="mk-prose"><p>This direction turns the board into a spatial model rather than extruding a flat board once. It uses actual fixture bodies and walls, and it gives t7–t9 their own connected architectural layers. The combat panel demonstrates how a future weapon inspector could tie a live shooter to an opponent's recorded body at the same world turn.</p><p>The shared fixture includes no gun action, range, or line-of-sight rules, so the highlighted contact is an exploration of presentation, not a legal shot preview. Front ETA, the horizon hatch, and exact move legality remain better served by the current flat board and timeline.</p></div>
-<h2>Cost</h2>
-<div class="mk-prose"><p><strong>L.</strong> A production cutaway needs a projected wall/pawn renderer, depth sorting, pointer hit-testing, orbit transforms, and a dependable way to select overlapping bodies. It can use existing body and wall data; no engine view change is needed for the three-layer scene. A future combat preview would need weapon and target legality from the engine before it could claim that an attack is possible.</p></div>
 </main>
 <script src="shared/fixture.js"></script><script src="shared/board.js"></script>
 <script>
@@ -173,22 +154,19 @@
     for(const t of layers){
       const selected=t===state.focus, lift=selected?28:0,z0=baseZ[t]+lift, op=selected?1:.25;
       const group=el('g',{class:'slice','data-t':t,opacity:op});
-      // A thin, continuous cutaway plate, with a visible front and right edge.
       const p00=project(-.5,-.5,z0),p10=project(F.w-.5,-.5,z0),p11=project(F.w-.5,F.h-.5,z0),p01=project(-.5,F.h-.5,z0);
       const thickness=8;
       group.appendChild(poly([[p01[0],p01[1]],[p11[0],p11[1]],[p11[0],p11[1]+thickness],[p01[0],p01[1]+thickness]],'#453e37',{stroke:'#81715b','stroke-width':'.7'}));
       group.appendChild(poly([[p10[0],p10[1]],[p11[0],p11[1]],[p11[0],p11[1]+thickness],[p10[0],p10[1]+thickness]],'#312e2c',{stroke:'#70624f','stroke-width':'.7'}));
       group.appendChild(poly([p00,p10,p11,p01],'#786b58',{stroke:'#d1bd98','stroke-opacity':'.42','stroke-width':'1'}));
-      // Floor joints and engraved coordinate marks establish a measured architectural plan.
       for(let y=0;y<F.h;y++)for(let x=0;x<F.w;x++){
         const c=project(x-.5,y-.5,z0), a=project(x+.5,y-.5,z0), b=project(x-.5,y+.5,z0), d=project(x+.5,y+.5,z0);
         const stone=selected?((x+y)%2?'#b1a184':'#a6977a'):((x+y)%2?'#484541':'#403e3a');
         group.appendChild(poly([c,a,d,b],stone,{stroke:selected?'#e4d4b5':'#776f62','stroke-opacity':selected?'.24':'.13','stroke-width':'.65'}));
         if((x===0&&y%2===0)||(y===0&&x%3===0))group.appendChild(txt(c[0],c[1]-2,x===0?String(y):String(x),5,'#e5d0a8',{opacity:'.52','text-anchor':'middle'}));
       }
-      // Spawn courtyards are recessed brass inlays on the shared ground plane.
       for(const col of F.roster){const [x,y]=F.spawns[col],q=project(x,y,z0);group.appendChild(el('ellipse',{cx:q[0],cy:q[1],rx:10,ry:5,fill:'none',stroke:C[col].hex,'stroke-width':'.8','stroke-dasharray':'2 2',opacity:'.58'}));}
-      // Paint walls and pawns together in camera depth so foreground stone occludes correctly.
+      // Sort walls and pawns together so nearer walls hide pawns.
       const items=[];
       for(const [x,y] of F.walls){
         const h=(x===9&&y===3?51:34)+((x*3+y*5)%3)*4;
@@ -209,13 +187,11 @@
       }
       items.sort((a,b)=>a.depth-b.depth||a.type-b.type);
       for(const item of items){group.appendChild(item.node);if(item.body)nodes.push({body:item.body,node:item.node,z0});}
-      // Tiny corner markers label the temporal chamber, not individual pawns.
       const label=project(0,F.h-1,z0+4);
       group.appendChild(el('path',{d:`M${label[0]-4} ${label[1]} h-10 v-11 h24`,fill:'none',stroke:selected?'#f0ce8d':'#b9a887','stroke-width':'1'}));
       group.appendChild(txt(label[0]+15,label[1]-3,'t'+t,11,selected?'#f7dfae':'#c3b99f',{'font-weight':'600'}));
       svg.appendChild(group);
     }
-    // Linking pins carry one physical coordinate through the three adjacent temporal plates.
     for(const color of F.roster){
       const route=F.bodies.filter(b=>b.color===color&&[7,8,9].includes(b.t)).sort((a,b)=>a.p-b.p);
       for(let i=1;i<route.length;i++){
@@ -225,7 +201,7 @@
         svg.appendChild(el('path',{d:`M${a[0]} ${a[1]} L${b[0]} ${b[1]}`,fill:'none',stroke:C[color].hex,'stroke-width':'1.2','stroke-dasharray':'2 3',opacity:'.52','pointer-events':'none'}));
       }
     }
-    // Proposed combat contact across t8. This is an inspectable concept, not a legal attack calculation.
+    // The t8 contact illustrates proposed combat rules.
     const shooter=F.bodies.find(b=>b.color==='C'&&b.live),target=F.bodies.find(b=>b.color==='T'&&b.t===8&&b.p===8);
     if(shooter&&target){
       const z=baseZ[8]+(state.focus===8?28:0),a=project(shooter.x,shooter.y,z+8),b=project(target.x,target.y,z+8),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2-20;
@@ -271,5 +247,6 @@
   draw();
 })();
 </script>
+<script src="shared/nav.js"></script>
 </body>
 </html>

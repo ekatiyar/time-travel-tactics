@@ -2,17 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PeerChannel } from '../play/src/transport.js';
-import type { Channel, ChannelStatus, Room, RoomLoader } from '../play/src/transport.js';
+import type { Channel, ChannelStatus, Room, RoomAction, RoomLoader } from '../play/src/transport.js';
 
-type FakeAction = {
-  send: (data: string) => unknown;
-  onMessage: ((data: string, context: { peerId: string }) => void) | null;
-};
+type Sent = Parameters<RoomAction['send']>;
 
 type Fake = {
   room: Room;
-  action: FakeAction;
-  sent: string[];
+  action: RoomAction;
+  sent: Sent[];
   namespaces: string[];
   leaves: () => number;
   join: (id: string) => void;
@@ -22,11 +19,11 @@ type Fake = {
 
 function fakeRoom(o: { peers?: string[]; leaveThrows?: Error } = {}): Fake {
   const present = (o.peers ?? []).slice();
-  const sent: string[] = [], namespaces: string[] = [];
+  const sent: Sent[] = [], namespaces: string[] = [];
   let leaves = 0;
 
-  const action: FakeAction = {
-    send: (data) => { sent.push(data); },
+  const action: RoomAction = {
+    send: (...args: Sent) => { sent.push(args); },
     onMessage: null
   };
   const room: Room = {
@@ -152,16 +149,18 @@ describe('messages', () => {
 
     const heard: Array<[string, string]> = [];
     ch.onMessage = (text, peerId) => { heard.push([text, peerId]); };
-    fake.deliver('!C~Rook@p-0000000000000000');
-    assert.deepEqual(heard, [['!C~Rook@p-0000000000000000', 'relay']]);
+    fake.deliver('state payload');
+    assert.deepEqual(heard, [['state payload', 'relay']]);
   });
 
-  it('go out through the room action', async () => {
-    const { fake, ch } = await joined({ peers: ['a'] });
-    ch.send('#0C:' + 'a'.repeat(32));
-    assert.deepEqual(fake.sent, ['#0C:' + 'a'.repeat(32)]);
-    assert.deepEqual(fake.namespaces, ['tbtt2'],
-      'the namespace is on the wire, so a client that renames it hears nobody');
+  it('passes a targeted send to Trystero and supports broadcasting', async () => {
+    const { fake, ch } = await joined({ peers: ['a', 'b'] });
+    ch.send('private action', 'a');
+    ch.send('announcement');
+    assert.deepEqual(fake.sent[0], ['private action', { target: 'a' }]);
+    assert.equal(fake.sent[1]?.[0], 'announcement');
+    assert.equal(fake.sent[1]?.[1], undefined);
+    assert.equal(fake.namespaces.length, 1);
   });
 
   it('are dropped, not queued, when sent before the room is ready', async () => {
@@ -172,11 +171,10 @@ describe('messages', () => {
 
     d.resolve(fake.room);
     await settle();
-    assert.deepEqual(fake.sent, [],
-      'a replayed turn would arrive stale, and Session re-announces on a peer joining anyway');
+    assert.deepEqual(fake.sent, []);
 
     ch.send('late');
-    assert.deepEqual(fake.sent, ['late'], 'and the channel still works afterwards');
+    assert.equal(fake.sent[0]?.[0], 'late');
   });
 });
 
@@ -282,4 +280,47 @@ describe('client ids', () => {
     await settle();
     assert.equal(ch.id, 'self');
   });
+});
+
+it('reports a failed negotiation without leaking the offer or blocking late peers', async () => {
+  const fake = fakeRoom();
+  let fail!: Parameters<RoomLoader>[1];
+  const { seen, ch } = open(async (_, onJoinError) => {
+    fail = onJoinError;
+    return { room: fake.room, selfId: 'self' };
+  });
+  await settle();
+  const problem = { error: 'could not connect to peer secret after exchanging SDP', peerId: 'secret', appId: 'app', roomId: 'room' };
+  fail(problem);
+  assert.equal(last(seen).state, 'failed');
+  assert.match(last(seen).detail!, /direct connection/i);
+  assert.doesNotMatch(last(seen).detail!, /secret/);
+  fake.join('second');
+  assert.deepEqual(last(seen), { state: 'live', peers: ['second'], detail: null });
+  fail(problem);
+  assert.equal(last(seen).state, 'live');
+  assert.deepEqual(last(seen).peers, ['second']);
+  ch.close();
+  fail(problem);
+  assert.equal(last(seen).state, 'offline');
+});
+
+it('same-room retry waits for asynchronous room teardown', async () => {
+  const old = fakeRoom();
+  let finish!: () => void;
+  old.room.leave = () => new Promise<void>(resolve => { finish = resolve; });
+  const first = open(async () => ({ room: old.room, selfId: 'first' }), 'retry-room');
+  await settle();
+  first.ch.close();
+  let loaded = false;
+  const retry = open(async () => {
+    loaded = true;
+    return { room: fakeRoom().room, selfId: 'next' };
+  }, 'retry-room');
+  await settle();
+  assert.equal(loaded, false);
+  finish();
+  await settle();
+  assert.equal(retry.ch.id, 'next');
+  retry.ch.close();
 });

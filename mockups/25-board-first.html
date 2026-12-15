@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>25 · Board-first</title>
+<link rel="stylesheet" href="shared/play.css">
+<style>
+  .atlas {
+    max-width: 1720px;
+    margin: 0 auto;
+    padding: 10px clamp(10px, 2.3vw, 38px) 12px;
+    --label-font: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .atlas .plate {
+    width: min(100%, max(720px, calc((100svh - 185px) * 16 / 9)));
+    margin-inline: auto;
+  }
+  .atlas .plate-heading, .atlas .plate-footer, .atlas .identity, .atlas .clock, .atlas .history-header {
+    display: flex;
+    align-items: center;
+  }
+  .atlas .plate-heading {
+    justify-content: space-between;
+    gap: 14px;
+    border-block-end: 1px solid var(--line);
+    min-height: 61px;
+    padding: 0 0 9px;
+  }
+  .atlas .identity {gap: 10px}
+  .atlas .identity .mark {
+    display: grid;
+    place-items: center;
+    width: 33px;
+    height: 33px;
+    border: 1px solid var(--coral, #d85a30);
+    color: var(--coral, #d85a30);
+    font: 700 16px/1 var(--label-font);
+    flex: none;
+  }
+  .atlas h1 {font: 600 28px/.89 Georgia, serif;margin: 0 0 4px}
+  .atlas .identity small, .atlas .round, .atlas .front {
+    font: 500 11px/1.25 var(--label-font);
+    color: var(--muted);
+  }
+  .atlas .clock {gap: 14px}
+  .atlas .round {text-align: right}
+  .atlas button {
+    border-radius: 2px;
+    min-height: 40px;
+    background: var(--panel);
+    font: 600 12px/1.2 var(--label-font);
+  }
+  .atlas #history-toggle {display: inline-flex;align-items: center;gap: 8px}
+  .atlas #history-toggle[aria-expanded="true"] {border-color: var(--accent);color: var(--accent)}
+  .atlas #history-toggle b {font-weight: 700}
+  .atlas #history-toggle .time-mark {font-size: 16px;line-height: 1}
+  .atlas .field {
+    position: relative;
+    background: var(--survey-grid);
+    border-inline: 1px solid var(--line);
+    border-block-end: 1px solid var(--line);
+  }
+  .atlas #board svg {display: block}
+  .atlas #board .mk-tile {fill: var(--tile);rx: 0}
+  .atlas #board .mk-tile.wall {fill: url(#atlas-wall);opacity: 1}
+  .atlas #board [data-layer="spawns"] rect {rx: 0}
+  .atlas #board .legal rect {rx: 0}
+  .atlas #board .legal text {font-weight: 700}
+  .atlas .plate-footer {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-block-end: 1px solid var(--line);
+  }
+  .atlas .front {color: var(--front-note);display: flex;gap: 8px;align-items: center}
+  .atlas .front span {font-size: 12px}
+  .atlas .commands {display: flex;align-items: stretch;justify-content: flex-end;gap: 5px}
+  .atlas #commit {min-width: 122px;background: var(--accent);color: var(--bg);border-color: var(--accent)}
+  .atlas #commit:disabled {color: var(--muted);background: var(--panel);border-color: var(--line);opacity: 1}
+  .atlas .history {
+    position: absolute;
+    z-index: 2;
+    inset: auto 0 0;
+    padding: 8px 12px 2px;
+    border-top: 1px solid var(--line);
+    background: var(--ledger);
+    box-shadow: 0 -8px 26px #1115;
+  }
+  .atlas .history-header {justify-content: space-between;gap: 10px}
+  .atlas .history h2 {margin: 0;font: 600 16px/1 Georgia, serif}
+  .atlas #close-history {min-height: 32px}
+
+
+  @media (max-width: 760px) {
+    .atlas .plate-heading {min-height: 55px}
+    .atlas .identity .mark {width: 29px;height: 29px}
+    .atlas h1 {font-size: 23px}
+    .atlas .clock {gap: 8px}
+  }
+  @media (max-width: 520px) {
+    .atlas .round {display: none}
+    .atlas .plate-footer {align-items: stretch;flex-direction: column;gap: 10px}
+    .atlas .commands {display: grid;grid-template-columns: .8fr 1.25fr 1.35fr}
+    .atlas #commit {min-width: 0}
+    .atlas .history {position: static;box-shadow: none;padding-inline: 6px}
+  }
+</style>
+</head>
+<body>
+<main class="atlas">
+  <section class="plate" aria-label="Bootstrap match">
+    <header class="plate-heading">
+      <div class="identity">
+        <span class="mark" aria-hidden="true">←</span>
+        <div><h1>Rook</h1><small>Coral · p17 · Inverted</small></div>
+      </div>
+      <div class="clock">
+        <span class="round">Bootstrap<br>Round 17</span>
+        <button type="button" id="history-toggle" aria-controls="atlas-history" aria-expanded="false">
+          <span class="time-mark" aria-hidden="true">◷</span>
+          <span>World <b data-time>t8</b></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="field">
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+          <pattern id="atlas-wall" width="6" height="6" patternUnits="userSpaceOnUse">
+            <rect width="6" height="6" fill="var(--wall)"/>
+            <path d="M-1 1 1-1 M0 6 6 0 M5 7 7 5" stroke="var(--wall-mark)" stroke-opacity=".6" stroke-width=".7"/>
+          </pattern>
+        </defs>
+      </svg>
+      <div id="board"></div>
+      <section class="history" id="atlas-history" aria-labelledby="atlas-history-title" hidden>
+        <header class="history-header">
+          <h2 id="atlas-history-title">World history</h2>
+          <button type="button" id="close-history">Close <span aria-hidden="true">×</span></button>
+        </header>
+        <div id="timeline"></div>
+      </section>
+    </div>
+
+    <footer class="plate-footer">
+      <div class="front"><span aria-hidden="true">▲</span> Juno’s front · 4 rounds</div>
+      <div class="commands">
+        <button type="button" data-action="Hold">Hold</button>
+        <button type="button" data-action="Invert">Turn around</button>
+        <button type="button" id="commit"></button>
+      </div>
+    </footer>
+  </section>
+</main>
+<script src="shared/fixture.js"></script>
+<script src="shared/board.js"></script>
+<script src="shared/play.js"></script>
+<script>
+  const historyToggle = document.querySelector('#history-toggle');
+  const historyPanel = document.querySelector('#atlas-history');
+  function toggleHistory(open, moveFocus = true) {
+    historyPanel.hidden = !open;
+    historyToggle.setAttribute('aria-expanded', open);
+    if (moveFocus) (open ? document.querySelector('#close-history') : historyToggle).focus();
+  }
+  if (matchMedia('(max-width: 520px)').matches) toggleHistory(true, false);
+  historyToggle.addEventListener('click', () => toggleHistory(historyPanel.hidden));
+  document.querySelector('#close-history').addEventListener('click', () => toggleHistory(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !historyPanel.hidden) toggleHistory(false);
+  });
+</script>
+<script src="shared/nav.js"></script>
+</body>
+</html>

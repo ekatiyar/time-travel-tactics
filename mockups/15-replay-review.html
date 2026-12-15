@@ -1,6 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>15 Replay &amp; post-match · tbtt mockups</title><link rel="stylesheet" href="shared/mock.css"><style>
-/* scoped to #p15 */
 #p15 .rv{display:flex;flex-direction:column;gap:12px}
 #p15 .banner{display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:10px;
   background:linear-gradient(90deg,color-mix(in srgb,var(--C) 26%,var(--surface-1)),var(--surface-1) 62%);
@@ -64,10 +63,7 @@
 </style></head>
 <body><main class="mk-page" id="p15">
 <h1>Replay &amp; post-match review</h1>
-<p class="mk-lede">Today the match ends with one line of text and the advice to drag the world-turn slider. A match is a
-list of actions the engine can replay exactly, so the ending should be a readable document: what happened, when the key
-changed hands, and a picture worth sending to the other player.</p>
-<div class="mk-meta"><span class="req">UI req: timeline strip with each playhead and direction</span><span class="req">UI req: personal-index gap for an inbound front</span><span>Open question: is two indices per meta-turn the right front rate?</span></div>
+<p class="mk-lede">Review the key changes and inversions in a sample match.</p>
 
 <figure class="fig">
  <div class="frame" id="f1">
@@ -231,79 +227,8 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
  <figure class="fig"><div class="frame" style="padding:10px" id="v2"></div><figcaption>Custody as one lane instead of four rows. Shorter, but it cannot show two players holding a real key at once, which happened for 18 of 33 meta-turns here.</figcaption></figure>
 </div>
 
-<h2>Trade-offs</h2>
-<div class="mk-pc">
- <div class="pro"><h3>Pros</h3><ul>
-  <li>Chapters come from <span class="mono">view.events</span>, which already carries a meta-turn, a kind, a colour and a tile. No new engine data.</li>
-  <li>The custody rows answer a rules question the design doc raises: whether two indices per meta-turn is the right front rate. You can see the gap close.</li>
-  <li>One scrub component serves post-match review and in-match rewind.</li>
-  <li>A share card built from the board renderer cannot drift out of date the way a hand-drawn one would.</li>
- </ul></div>
- <div class="con"><h3>Cons</h3><ul>
-  <li>Needs a view at an earlier meta-turn, which the engine does not expose today.</li>
-  <li>Fourteen chapters on a 43-turn bar is dense. Only six are labelled; the rest need the list beside them.</li>
-  <li>Rewind during a live match is a way to miss your turn. The warning rail helps, it does not fix it.</li>
-  <li>The share card leaks the result to anyone with the link, including a player who has not opened the match yet.</li>
- </ul></div>
-</div>
-
-<h2>What it answers</h2>
-<div class="mk-prose">
- <p>It covers the UI requirement for a timeline strip with playheads and direction, at the scale of a whole match rather
- than one turn, and it puts the personal-index gap of an inbound front on screen as a distance you watch close.
- It gives the front-rate open question an instrument: the custody rows show Juno&rsquo;s front taking six meta-turns to
- cross from its grab to Rook&rsquo;s present, and Rook&rsquo;s taking five to cross back.</p>
- <p>It leaves open whether replay should respect the horizon. Today <span class="mono">view()</span> clips bodies and
- events to the viewer&rsquo;s horizon; after the match that clipping hides the thing you are reviewing. It also leaves
- open how a spectator, who has no colour, enters the replay at all.</p>
-</div>
-
-<h2>What the engine already gives you, and what it does not</h2>
-<div class="mk-prose">
- <table class="cmp">
-  <tr><th style="width:44%">Already there</th><th>Would need building</th></tr>
-  <tr>
-   <td><span class="mono">Match</span> stores config plus an action log of <span class="mono">{turn, color, action}</span>, and
-   <span class="mono">_derive()</span> replays the whole log from turn 0 on every change. Replay is the normal path, not a new one.</td>
-   <td>A view at an earlier meta-turn. <span class="mono">view(color)</span> only derives the head state and the cache
-   holds one derived state, so a scrub needs either a prefix argument to <span class="mono">_derive</span> or a second
-   <span class="mono">Match</span> built from a log prefix.</td>
-  </tr>
-  <tr>
-   <td><span class="mono">view.events</span> already carries the meta-turn, so chapter marks need no new field. Grabs,
-   inversions, blocks and losses are all there.</td>
-   <td>A decision on the horizon after the match ends. Review wants every body; <span class="mono">view()</span> filters
-   to <span class="mono">me.horizon</span>. That is one flag, and one rule about who may set it.</td>
-  </tr>
-  <tr>
-   <td>Keys and fronts at an earlier turn come free from <span class="mono">bootstrap.view(s, turn, horizon)</span> once the
-   state is re-derived. Nothing changes in the mode.</td>
-   <td>Custody as a series. Today you can read who holds a key now; a chart over 43 turns means recording one row per
-   meta-turn during the replay, which is a loop around the existing view call.</td>
-  </tr>
-  <tr>
-   <td><span class="mono">export()</span> already encodes config, log and names into the string behind the resume link. A
-   replay link is that string.</td>
-   <td>Card rendering. The board is SVG, so a card is a serialise-and-rasterise step, plus somewhere to host the image for
-   a link preview to fetch.</td>
-  </tr>
- </table>
- <p>Cost of replay itself is not a concern. Forty-three turns of four players is a few hundred tile resolutions; deriving a
- fresh state for every 600 ms frame is far cheaper than the render.</p>
-</div>
-
-<h2>Cost</h2>
-<div class="mk-prose">
- <p><strong>Rewind and the scrub: M.</strong> The chapter bar, custody chart, transport and event panel are
- <span class="mono">ui.tsx</span> and <span class="mono">style.css</span> only, but they all depend on the one engine
- change: a view at an earlier meta-turn. That change is small and sits inside <span class="mono">core.ts</span>, where
- <span class="mono">_derive</span> already loops turn by turn.</p>
- <p><strong>Post-match screen: S</strong> once rewind exists, since it is the same components on a finished match.</p>
- <p><strong>Share card: M to L,</strong> and mostly not UI work. Rendering is easy; serving an image at a stable URL for a
- link preview needs hosting the prototype does not have.</p>
-</div>
 </main>
-<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js"></script>
+<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js" data-theme></script>
 <script>
 (function () {
   var F = MK.F, C = MK.C, el = MK.el;
@@ -311,7 +236,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
   var REAL = 17;              // last meta-turn with engine data
   var END = 33;               // hand-checked ending
 
-  // ---- state of the match at the start of meta-turn m, for m <= REAL -------
   // Nobody was stuck, so each colour holds bodies p0..pm and its live body is pm.
   var KEYS = {
     14: [['C',14]],
@@ -332,7 +256,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
     var b = F.bodies.find(function (b) { return b.color === F.me.color && b.p === m; });
     return b ? b.t : 0;
   }
-  // Swap the shared fixture for one meta-turn, render, swap back.
   function boardAt(node, m, opts) {
     m = Math.max(0, Math.min(REAL, m));
     var ob = F.bodies, ok = F.keys, of = F.fronts, oc = F.keyAtCenter, om = F.me.t;
@@ -347,7 +270,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
     return api;
   }
 
-  // ---- chapters -----------------------------------------------------------
   var CH = [
     { m: 0,  c: null, big: 1, text: 'Match starts. One key on the center at t0.' },
     { m: 4,  c: 'A',  text: 'Juno blocked by Rook at t5 on (2,4).' },
@@ -365,7 +287,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
     { m: END,c: 'C',  big: 1, key: 1, proj: 1, text: 'Rook reaches t0 on (2,1) beside its spawn, holding the key. Match ends.' }
   ];
 
-  // ---- scrub bar ----------------------------------------------------------
   function scrub(node, o) {
     o = o || {};
     var W = 1200, H = o.compact ? 46 : 78, L = 34, R = 26;
@@ -382,14 +303,12 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
       svg.appendChild(el('text', { x: x(REAL) + 5, y: trackY + 24, 'font-size': 9.5, 'font-family': 'var(--mono)', fill: 'var(--text-muted)', text: 'hand-checked continuation' }));
       svg.appendChild(el('text', { x: x(REAL) - 5, y: trackY + 24, 'text-anchor': 'end', 'font-size': 9.5, 'font-family': 'var(--mono)', fill: 'var(--text-muted)', text: 'engine data' }));
     }
-    // ticks every 5
     for (var m = 0; m <= last; m += 5) {
       svg.appendChild(el('text', { x: x(m), y: trackY - 6, 'text-anchor': 'middle', 'font-size': 9.5, 'font-family': 'var(--mono)', fill: 'var(--text-muted)', text: m }));
     }
     if (!o.compact) {
       svg.appendChild(el('text', { x: x(last), y: trackY + 24, 'text-anchor': 'end', 'font-size': 9.5, 'font-family': 'var(--mono)', fill: 'var(--text-muted)', text: 'cap ' + CAP }));
     }
-    // chapter pins
     var flagY = o.compact ? 8 : 12;
     CH.forEach(function (ch) {
       if (ch.m > last) return;
@@ -409,7 +328,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
       }
       svg.appendChild(g);
     });
-    // playhead
     var head = el('g', {});
     head.appendChild(el('line', { x1: 0, y1: trackY - 4, x2: 0, y2: trackY + 14, stroke: 'var(--text-primary)', 'stroke-width': 2 }));
     head.appendChild(el('circle', { cx: 0, cy: trackY + 5, r: 6.5, fill: 'var(--text-primary)', stroke: 'var(--surface-2)', 'stroke-width': 2 }));
@@ -419,7 +337,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
     return { svg: svg, x: x, set: function (m) { head.setAttribute('transform', 'translate(' + x(m) + ',0)'); } };
   }
 
-  // ---- custody + events chart --------------------------------------------
   var ROWS = ['C', 'A', 'P', 'T'];
   var BANDS = { C: [[13, 21], [22, END]], A: [[15, 27]], P: [], T: [] };
   var EV = {
@@ -440,13 +357,11 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
     var yOf = function (i) { return 22 + i * gapY; };
     var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', style: 'display:block' });
 
-    // recessive grid every 5 meta-turns
     for (var m = 0; m <= CAP; m += 5) {
       svg.appendChild(el('line', { x1: x(m), y1: 14, x2: x(m), y2: yOf(rows.length - 1) + rowH + 4, stroke: 'var(--border)', 'stroke-width': 1, opacity: m % 10 ? 0.45 : 0.9 }));
       svg.appendChild(el('text', { x: x(m), y: H - 6, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--mono)', fill: 'var(--text-muted)', text: m }));
     }
     svg.appendChild(el('text', { x: L - 8, y: H - 6, 'text-anchor': 'end', 'font-size': 10, fill: 'var(--text-muted)', text: 'meta-turn' }));
-    // end of match
     svg.appendChild(el('line', { x1: x(END), y1: 10, x2: x(END), y2: yOf(rows.length - 1) + rowH + 4, stroke: 'var(--text-secondary)', 'stroke-width': 1.5 }));
     svg.appendChild(el('text', { x: x(END) + 5, y: 18, 'font-size': 10, 'font-family': 'var(--mono)', fill: 'var(--text-secondary)', text: 'end 33' }));
     svg.appendChild(el('text', { x: x(CAP), y: 18, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--mono)', fill: 'var(--text-muted)', text: 'cap 43' }));
@@ -478,7 +393,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
         svg.appendChild(el('text', { x: x(b[0]) + 8, y: y + 15, 'font-size': 11, fill: C[c].ink,
           text: F.names[c] + ' · ' + (b[1] - b[0]) + ' turns' }));
       });
-      // event ticks under the band
       (EV[c] || []).forEach(function (e) {
         var ex = x(e[0]), t = e[1];
         var g = el('g', { title: 'meta-turn ' + e[0] + ' · ' + F.names[c] + ' ' + EVNAME[t] });
@@ -492,7 +406,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
       });
     });
 
-    // fronts crossing between rows
     function frontArrow(fromC, fromM, toC, toM, label) {
       var y0 = yOf(ROWS.indexOf(fromC)) + rowH + 12, y1 = yOf(ROWS.indexOf(toC)) + rowH - 3;
       var x0 = x(fromM), x1 = x(toM);
@@ -502,7 +415,7 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
         title: label
       }));
       svg.appendChild(el('path', { d: 'M' + x1 + ',' + (y1 + 5) + ' l-4,-6 l8,0 z', fill: C[fromC].hex }));
-      // Halo: the label crosses a custody band, so it needs to read over colour.
+      // The halo keeps labels readable across custody bands.
       svg.appendChild(el('text', { x: (x0 + x1) / 2, y: (y0 + y1) / 2 + (y1 > y0 ? 11 : -4), 'text-anchor': 'middle',
         'font-size': 9.5, 'font-family': 'var(--mono)', fill: 'var(--text-primary)',
         stroke: 'var(--surface-0)', 'stroke-width': 3, 'stroke-linejoin': 'round',
@@ -515,7 +428,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
     node.appendChild(svg);
   }
 
-  // ---- figure 1 -----------------------------------------------------------
   var sel = 13;
   var s1 = scrub(document.getElementById('scrub'));
   var chapEl = document.getElementById('chaps');
@@ -547,7 +459,6 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
   pick(13);
   custody(document.getElementById('cust'));
 
-  // ---- figure 2: rewind ---------------------------------------------------
   var rm = 10, playing = true, timer = null;
   var s2 = scrub(document.getElementById('scrub2'), { compact: true, max: REAL });
   function evLines(m) {
@@ -581,10 +492,8 @@ forward. The scrub is interactive over 0 to 17 and marks the boundary; the draw-
   document.getElementById('rwlive').onclick = function () { setPlay(false); rm = REAL; draw2(); };
   draw2(); setPlay(true);
 
-  // ---- figure 3: share card ----------------------------------------------
   boardAt(document.getElementById('b3'), REAL, { cell: 36, labels: true });
 
-  // ---- variants -----------------------------------------------------------
   var v1 = document.getElementById('v1');
   v1.innerHTML =
     '<div class="banner" style="background:linear-gradient(90deg,var(--surface-3),var(--surface-1) 60%);border-left-color:var(--text-muted)">' +

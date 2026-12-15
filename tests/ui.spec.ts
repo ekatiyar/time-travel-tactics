@@ -1,36 +1,32 @@
+import { script } from './helpers/match.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { build } from 'esbuild';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Match } from '../play/src/engine/index.js';
+import { action, createMatch, fillMatch, routeRoomStub, stateHash } from './helpers/browser.js';
 
 declare global {
   interface Window {
-    __tbtt: {
-      peers: string[];
-      remoteName: string;
-      remoteExport?: string;
-      ready: () => void;
-      consent: () => void;
-      commit: (action: string, color?: string) => Promise<void>;
-      release: () => void;
-      views: () => Array<{ localColor: string | null; canCommit: boolean }>;
-      inject: (text: string, sender?: string) => void;
-      depart: (id?: string) => void;
-    };
     __historyCalls?: Array<{ state: unknown; title: string; url: string | null }>;
   }
 }
 
-// Only the channel adapter is substituted; opponent rules run in real Sessions.
+// The simulated peers run real Sessions behind the stubbed channel.
 const ROOM_STUB = `
 import { makeRoom } from '/ui-fixture.js';
 export const selfId = 'ui-player';
-export function joinRoom() { return makeRoom(globalThis.__tbtt); }
+export function joinRoom() {
+  const room = makeRoom(globalThis.__tbtt);
+  const leave = room.leave;
+  room.leave = () => {
+    document.documentElement.dataset.leftRoom = 'yes';
+    leave();
+  };
+  return room;
+}
 `;
-const fixture = build({ entryPoints: ['tests/ui-fixture.ts'], bundle: true, format: 'esm', write: false });
 
-type Options = { peers?: string[]; offline?: boolean; fragment?: string; remoteName?: string; remoteExport?: string };
+type Options = { peers?: string[]; offline?: boolean; fragment?: string; remoteName?: string; hostOnly?: boolean };
 
 let errors: string[] = [];
 let blocked: string[] = [];
@@ -47,13 +43,7 @@ test.afterEach(() => {
 });
 
 async function open(page: Page, opts: Options = {}) {
-  const peers = opts.peers ?? ['stub-peer'];
   const server = test.info().project.use.baseURL ?? '';
-  await page.addInitScript((ids) => {
-    window.__tbtt = { peers: ids.peers, remoteName: ids.remoteName, remoteExport: ids.remoteExport } as Window['__tbtt'];
-  }, { peers, remoteName: opts.remoteName ?? 'Purple', remoteExport: opts.remoteExport });
-
-  // Block every request outside the test server.
   await page.route(/.*/, (route) => {
     const url = route.request().url();
     if (url.startsWith(server)) return route.continue();
@@ -65,50 +55,37 @@ async function open(page: Page, opts: Options = {}) {
     ws.close();
   });
 
-  // The lazy Trystero chunk has a content-hashed name.
-  await page.route('**/dist/*.js', (route) => {
-    if (route.request().url().endsWith('/main.js')) return route.continue();
-    return opts.offline
-      ? route.abort()
-      : route.fulfill({ contentType: 'text/javascript', body: ROOM_STUB });
-  });
-  await page.route('**/ui-fixture.js', async (route) => route.fulfill({ contentType: 'text/javascript', body: (await fixture).outputFiles![0]!.text }));
+  await routeRoomStub(page, {
+    peers: opts.peers ?? ['stub-peer'], remoteName: opts.remoteName ?? 'Purple', hostOnly: opts.hostOnly,
+  }, opts.offline ? null : ROOM_STUB);
   await page.goto('/index.html' + (opts.fragment ? '#' + opts.fragment : ''));
 }
 
-const MATCH = { mode: 'sandbox', w: '5', h: '5', wall: '0', seed: 'tst', roster: 'CP' };
+const INVITE = 'join=9cf1ab37000102030405060708090a0b';
+const SAVED = 'X1:M2:sandbox:5x5:0:tst:CP|CHPH|C~Rook,P~Vale';
 
-async function fillMatch(page: Page, cfg: Partial<typeof MATCH> = {}) {
-  const c = { ...MATCH, ...cfg };
-  await page.locator(`[data-mode="${c.mode}"]`).click();
-  await page.getByText('Advanced', { exact: true }).click();
-  await page.locator('#fW').fill(c.w);
-  await page.locator('#fH').fill(c.h);
-  await page.locator('#fSeed').fill(c.seed);
-  await page.locator(`[data-roster="${c.roster}"]`).click();
-  await page.locator('#fWall').fill(c.wall);
-}
-
-async function createMatch(page: Page, cfg: Partial<typeof MATCH> = {}) {
-  await fillMatch(page, cfg);
-  await page.locator('#btnMake').click();
+async function waitForRoom(page: Page) {
+  await expect.poll(() => page.evaluate(() => typeof window.__tbtt.views)).toBe('function');
 }
 
 async function preparePeers(page: Page) {
-  await expect.poll(() => page.evaluate(() => typeof window.__tbtt.ready)).toBe('function');
-  await page.evaluate(() => window.__tbtt.ready());
-  await expect.poll(() => page.evaluate(() => window.__tbtt.views().every((view) => view.localColor !== null))).toBe(true);
+  await waitForRoom(page);
+  await expect.poll(() => page.evaluate(() => window.__tbtt.views().every((view) => view !== null))).toBe(true);
+  await page.evaluate(() => window.__tbtt.claim());
+  await expect.poll(() => page.evaluate(() => window.__tbtt.views().every((view) => !!view?.localColor))).toBe(true);
   await page.evaluate(() => window.__tbtt.consent());
 }
 
-async function sitDown(page: Page, color = 'C', name = 'Rook') {
-  if (await page.getByRole('button', { name: `Claim ${color === 'C' ? 'Coral' : 'Purple'}`, exact: true }).count()) {
-    await page.getByRole('button', { name: `Claim ${color === 'C' ? 'Coral' : 'Purple'}`, exact: true }).click();
+async function sitDown(page: Page, color = 'Coral') {
+  if (new URL(page.url()).hash.startsWith('#resume=')) {
+    await page.getByRole('button', { name: 'Resume game', exact: true }).click();
+    await page.getByRole('button', { name: `Claim ${color}`, exact: true }).click();
+    await preparePeers(page);
+    await expect(page.locator('#play')).toBeVisible();
+    return;
   }
-  if (new URL(page.url()).hash.startsWith('#join=')) {
-    await expect(page.locator('#pickName')).toBeEditable();
-    await page.locator('#pickName').fill(name);
-  }
+  await expect(page.locator('#pickName')).toBeEditable();
+  await page.locator('#pickName').fill('Rook');
   await preparePeers(page);
   await expect(page.locator('#btnReady')).toBeEnabled();
   await page.locator('#btnReady').click();
@@ -134,17 +111,6 @@ function deliver(page: Page, text: string, peerId = 'foreign') {
 function peerCommit(page: Page, action: string) {
   return page.evaluate((value) => window.__tbtt.commit(value), action);
 }
-function releasePeer(page: Page) {
-  return page.evaluate(() => window.__tbtt.release());
-}
-
-async function stateHash(page: Page) {
-  const info = await page.locator('#hashInfo').textContent();
-  const hash = /state ([0-9a-f]{4})/.exec(info ?? '')?.[1];
-  if (!hash) throw new Error(`no state hash in "${info}"`);
-  return hash;
-}
-
 function boardTiles(cells: Locator) {
   return cells.evaluateAll((cells) => {
     const probe = document.createElement('i');
@@ -160,7 +126,6 @@ function boardTiles(cells: Locator) {
   });
 }
 
-// The dot row carries priority order and per-player commitment.
 function dots(page: Page) {
   return page.locator('#pending .pdot');
 }
@@ -171,51 +136,41 @@ function dotStates(page: Page) {
   return dots(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-state')));
 }
 
-// Delay real Session reveal packets so tests can inspect the committed frame.
 async function commitTurn(page: Page, turn: number, mine: string, theirs: string) {
   await expect(page.locator('#turnInfo')).toContainText(`turn ${turn}`);
-  await peerCommit(page, theirs);
-  await page.locator(`#moveRail [data-act="${mine}"]`).click();
+  await action(page, mine).click();
   await page.locator('#btnCommit').click();
   await expect(page.locator('#phaseShare')).toBeVisible();
-  return () => releasePeer(page);
+  return () => peerCommit(page, theirs);
 }
 
 async function resolveTurn(page: Page, turn: number, mine: string, theirs: string) {
-  const reveal = await commitTurn(page, turn, mine, theirs);
-  await reveal();
+  const finishTurn = await commitTurn(page, turn, mine, theirs);
+  await finishTurn();
   await expect(page.locator('#phaseShare')).toBeHidden();
   if (await page.locator('#phaseOver').isHidden()) await expect(page.locator('#btnCommit')).toBeEnabled();
 }
 
 test.describe('setup screen', () => {
-  test('loads and runs its module', async ({ page }) => {
+  test('opens match setup with a generated seed', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('heading', { name: 'Time travel tactics' })).toBeVisible();
-    await expect(page.locator('#setup')).toBeVisible();
+    await expect(page.locator('#paneNew')).toBeVisible();
     await expect(page.locator('#play')).toBeHidden();
     await page.getByText('Advanced', { exact: true }).click();
     await expect(page.locator('#fSeed')).not.toHaveValue('');
   });
 
-  test('shows only the new match form initially', async ({ page }) => {
-    await open(page);
-    await expect(page.locator('#paneNew')).toBeVisible();
-    await expect(page.locator('#paneJoin')).toHaveCount(0);
-    await expect(page.locator('#paneImport')).toHaveCount(0);
-  });
-
-  test('setup has no turn limit', async ({ page }) => {
+  test('previews a custom 20 × 10 board and enables match creation', async ({ page }) => {
     await open(page);
     await page.getByText('Advanced', { exact: true }).click();
-    await expect(page.locator('#fCap')).toHaveCount(0);
     await page.locator('#fW').fill('20');
     await page.locator('#fH').fill('10');
     await expect(page.locator('.preview-panel > .board-preview .cell')).toHaveCount(200);
     await expect(page.locator('#btnMake')).toBeEnabled();
   });
 
-  test('defaults to Bootstrap, Standard and two prominent players', async ({ page }) => {
+  test('defaults to Bootstrap on a Standard board with two players', async ({ page }) => {
     await open(page);
     await expect(page.locator('[data-mode="bootstrap"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-size="Standard"]')).toHaveAttribute('aria-pressed', 'true');
@@ -296,8 +251,9 @@ test.describe('setup screen', () => {
     await expect(page.locator('#fWall')).toHaveValue('35');
     await expect(page.getByText('Walls reduced to 35% for this board.', { exact: true })).toHaveCount(0);
     await page.locator('#btnMake').click();
-    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash.slice('#join='.length))))
-      .toBe('M2:sandbox:16x9:35:test:CPTA');
+    await expect(page.locator('#pickCard .preview-summary')).toContainText('16 × 9');
+    await expect(page.locator('#pickCard .preview-summary')).toContainText('seed test');
+    await expect(page.locator('#pickRows li')).toHaveCount(4);
   });
 
   test('maximum boards render and keep seed controls usable at 45% walls', async ({ page }) => {
@@ -419,31 +375,43 @@ test.describe('setup screen', () => {
     await expect(page.locator('#setupErr')).toHaveText('seed must be 1-24 letters, digits, - or _');
   });
 
-  test('opens a valid join deep link directly in the picker', async ({ page }) => {
-    await open(page, { fragment: 'join=' + encodeURIComponent('M2:sandbox:5x5:0:tst:CP') });
-    await expect(page.locator('#pickRows li')).toHaveCount(2);
-    await expect(page.locator('#setupErr')).toHaveCount(0);
-    await expect(page.locator('#paneJoin')).toHaveCount(0);
+  test('waits for the host when an invitation has no live room', async ({ page }) => {
+    await open(page, { peers: [], fragment: INVITE });
+    await waitForRoom(page);
+    await expect(page.locator('#pickWait')).toContainText('Looking for players');
+    await expect(page.locator('#pickRows')).toHaveCount(0);
+    await expect(page.locator('#btnReady')).toHaveCount(0);
+    await expect(page.locator('#btnCopyJoin')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp('#' + INVITE + '$'));
   });
 
-  test('opens a valid resume deep link with saved names', async ({ page }) => {
-    const exported = 'X1:M2:sandbox:5x5:0:tst:CP||C~Rook,P~Vale';
-    await open(page, { fragment: 'resume=' + encodeURIComponent(exported) });
-    await expect(page.locator('#pickRows li')).toHaveCount(2);
-    await page.getByRole('button', { name: 'Claim Coral', exact: true }).click();
-    await expect(page.locator('#pickRows li[data-color="C"]')).toContainText('Rook');
-    await expect(page.locator('#pickName')).toHaveCount(0);
-    await expect(page.locator('#paneImport')).toHaveCount(0);
+  test('previews the saved board, names and completed turns before creating a room', async ({ page }) => {
+    const fragment = 'resume=' + encodeURIComponent(SAVED);
+    await open(page, { fragment });
+    await expect(page.getByRole('button', { name: 'Resume game', exact: true })).toBeVisible();
+    await expect(page.locator('#resumePreview')).toContainText('Rook');
+    await expect(page.locator('#resumePreview')).toContainText('Vale');
+    await expect(page.locator('#resumePreview')).toContainText('5 × 5');
+    await expect(page.locator('#resumePreview')).toContainText('tst');
+    await expect(page.locator('#resumePreview')).toContainText('1 completed turn');
+    await expect(page.locator('#resumePreview .board-preview .cell')).toHaveCount(25);
+    expect(await page.evaluate(() => typeof window.__tbtt.views)).toBe('undefined');
+    expect(await page.evaluate(() => location.hash)).toBe('#' + fragment);
+
+    await page.getByRole('button', { name: 'New match', exact: true }).click();
+    await expect(page.locator('#paneNew')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
   });
 
   test('returns malformed recognized deep links to New match with an error', async ({ page }) => {
     await open(page, { fragment: 'join=' + encodeURIComponent('not-a-match') });
     await expect(page.locator('#paneNew')).toBeVisible();
     await expect(page.locator('#pickCard')).toHaveCount(0);
-    await expect(page.locator('#setupErr')).toContainText('not a match code');
+    await expect(page.locator('#setupErr')).toContainText('Invalid invitation');
   });
 
-  test('replaces the join URL on create, play, and completed turns', async ({ page }) => {
+  test('keeps the invitation stable and copies a distinct link with completed turns', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.addInitScript(() => {
       window.__historyCalls = [];
       const replace = history.replaceState.bind(history);
@@ -455,19 +423,26 @@ test.describe('setup screen', () => {
     await open(page, { remoteName: 'Vale' });
     const historyLength = await page.evaluate(() => history.length);
     await createMatch(page);
-    await expect.poll(() => page.evaluate(() => location.hash))
-      .toBe('#join=' + encodeURIComponent('M2:sandbox:5x5:0:tst:CP'));
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#join=[0-9a-f]{32}$/);
+    const invitation = page.url();
     await expect.poll(() => page.evaluate(() => window.__historyCalls?.length ?? 0)).toBe(1);
 
     await sitDown(page);
-    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#resume=/);
-    await expect.poll(() => page.evaluate(() => window.__historyCalls?.length ?? 0)).toBe(2);
-    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+    await expect(page).toHaveURL(invitation);
 
     await resolveTurn(page, 0, 'H', 'H');
-    await expect.poll(() => page.evaluate(() => window.__historyCalls?.length ?? 0)).toBe(3);
-    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash.slice('#resume='.length))))
-      .toBe('X1:M2:sandbox:5x5:0:tst:CP|CHPH|C~Rook,P~Vale');
+    await expect(page).toHaveURL(invitation);
+    await page.locator('#netInfo').click();
+    await expect(page.locator('#btnCopyPlay')).toHaveText('Copy invite link');
+    await page.locator('#btnCopyPlay').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(invitation);
+    await page.locator('#btnCopyResume').click();
+    const saved = 'X1:M2:sandbox:5x5:0:tst:CP|CHPH|C~Rook,P~Vale';
+    await expect.poll(async () => {
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      return new URLSearchParams(new URL(copied).hash.slice(1)).get('resume');
+    }).toBe(saved);
+    expect(await page.evaluate(() => window.__historyCalls?.length)).toBe(1);
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
   });
 
@@ -496,7 +471,7 @@ test.describe('setup screen', () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
   });
 
-  test('cancelling New match keeps the active session and resume fragment', async ({ page }) => {
+  test('cancelling New match keeps the active session and invitation', async ({ page }) => {
     await startMatch(page);
     const fragment = await page.evaluate(() => location.hash);
     page.once('dialog', async (dialog) => { await dialog.dismiss(); });
@@ -527,14 +502,13 @@ test.describe('lobby', () => {
   test('automatically assigns the creator Coral and shows the roster', async ({ page }) => {
     await open(page);
     await createMatch(page);
-    await expect(page.locator('#btnCopyJoin')).toHaveText('Copy join link');
+    await expect(page.locator('#btnCopyJoin')).toHaveText('Copy invite link');
     await expect(page.locator('#pickRows li')).toHaveCount(2);
     await expect(page.locator('#pickRows li[data-color="C"]')).toContainText('Coral');
     await expect(page.locator('#pickRows li[data-color="C"]')).toContainText('you');
     await expect(page.locator('#pickRows li[data-color="C"]')).toContainText('host');
     await expect(page.locator('#pickName')).toHaveValue('Coral');
     await expect(page.locator('#pickName')).toBeEditable();
-    await expect(page.getByRole('button', { name: /^Claim / })).toHaveCount(0);
     await expect(page.locator('#btnReady')).toBeEnabled();
   });
 
@@ -558,6 +532,80 @@ test.describe('lobby', () => {
     await expect(page.locator('#play')).toBeHidden();
   });
 
+  test('switching colours updates an untouched default name', async ({ page }) => {
+    await open(page, { peers: [] });
+    await createMatch(page);
+    await page.getByRole('button', { name: 'Choose Purple' }).click();
+    expect(await page.locator('#pickName').inputValue()).toBe('Purple');
+  });
+
+  test('navigating away releases the room even if the browser caches the page', async ({ page }) => {
+    await open(page);
+    await createMatch(page);
+    await expect(page.locator('#btnReady')).toBeEnabled();
+    const invite = page.url();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    expect(await page.locator('html').getAttribute('data-left-room')).toBe('yes');
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))),
+    ]);
+    await expect(page).toHaveURL(invite);
+    await expect(page.locator('#btnReady')).toHaveCount(0);
+  });
+
+  test('the creator can choose an open colour and keeps their name', async ({ page }) => {
+    await open(page, { peers: [] });
+    await createMatch(page);
+    await page.locator('#pickName').fill('Rook');
+    await page.getByRole('button', { name: 'Choose Purple', exact: true }).click();
+    await expect(page.locator('#pickRows li[data-color="P"]')).toContainText('you · host');
+    await expect(page.locator('#pickRows li[data-color="C"] .seat-status')).toHaveText('Open seat');
+    await expect(page.locator('#pickName')).toHaveValue('Rook');
+    await expect(page.locator('#btnReady')).toHaveText('Ready');
+  });
+
+  test('opening and closing an invitation leaves its seat available', async ({ page }) => {
+    await open(page);
+    await createMatch(page);
+    await waitForRoom(page);
+    const purple = page.locator('#pickRows li[data-color="P"] .seat-status');
+    await expect(purple).toHaveText('Open seat');
+    await expect.poll(() => page.evaluate(() => window.__tbtt.views().map((view) => view?.localColor))).toEqual([null]);
+    await page.evaluate(() => window.__tbtt.depart());
+    await expect(purple).toHaveText('Open seat');
+    await expect(page.locator('#btnReady')).toBeEnabled();
+  });
+
+  for (const claim of ['name', 'ready'] as const) {
+    test(`a guest can claim a suggested seat by ${claim === 'name' ? 'editing their name' : 'pressing Ready'}`, async ({ page }) => {
+      await open(page, { peers: [], fragment: INVITE, remoteName: 'Rook' });
+      await waitForRoom(page);
+      await page.evaluate(() => window.__tbtt.connectHost('fixture-host'));
+      const purple = page.locator('#pickRows li[data-color="P"]');
+      await expect(purple.locator('.seat-status')).toHaveText('Open seat');
+      await expect(page.locator('#pickName')).toHaveValue('Purple');
+      if (claim === 'name') await page.locator('#pickName').fill('Vale');
+      else await page.locator('#btnReady').click();
+      await expect(purple).toContainText('you');
+      await expect(purple.locator('.seat-status')).toHaveText(claim === 'name' ? 'Not ready' : 'Ready');
+      if (claim === 'name') await expect(page.locator('#pickName')).toHaveValue('Vale');
+      await expect(page.locator('#play')).toBeHidden();
+    });
+  }
+
+  test('the creator can remove a guest and reset readiness before play', async ({ page }) => {
+    await open(page, { peers: ['stub-peer', 'stub-peer-2'] });
+    await createMatch(page, { roster: 'CPTA' });
+    await preparePeers(page);
+    await page.locator('#btnReady').click();
+    await page.getByRole('button', { name: 'Remove Purple', exact: true }).click();
+    await expect(page.locator('#pickRows li[data-color="P"] .seat-status')).toHaveText('Open seat');
+    await page.getByRole('button', { name: 'Reset lobby', exact: true }).click();
+    await expect(page.locator('#btnReady')).toHaveText('Ready');
+    await expect(page.locator('#play')).toBeHidden();
+  });
+
   test('waits for every configured seat', async ({ page }) => {
     await open(page, { peers: ['one-peer'] });
     await createMatch(page, { roster: 'CPT' });
@@ -574,13 +622,12 @@ test.describe('lobby', () => {
     await expect(page.locator('#btnReady')).toHaveCount(0);
   });
 
-  test('shows the automatically assigned Purple peer without a colour picker', async ({ page }) => {
+  test('shows the name and readiness of a peer who claimed Purple', async ({ page }) => {
     await open(page, { remoteName: 'Rival' });
     await createMatch(page);
     await preparePeers(page);
     await expect(page.locator('#pickRows li[data-color="P"]')).toContainText('Rival');
     await expect(page.locator('#pickRows li[data-color="P"]')).toContainText(/ready/i);
-    await expect(page.getByRole('button', { name: /^Claim / })).toHaveCount(0);
   });
 
   test('refuses a name with a space', async ({ page }) => {
@@ -595,28 +642,14 @@ test.describe('lobby', () => {
     await expect(page.locator('#btnReady')).toBeEnabled();
   });
 
-  test('resume offers historical seat requests and keeps the saved name', async ({ page }) => {
-    await open(page, { peers: [], fragment: 'resume=' + encodeURIComponent(
-      'X1:M2:sandbox:5x5:0:tst:CP||C~Rook,P~Vale') });
-    await expect(page.getByRole('button', { name: 'Claim Coral', exact: true })).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Claim Purple', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Claim Purple', exact: true }).click();
-    await expect(page.locator('#pickRows li[data-color="P"]')).toContainText('Vale');
-    await expect(page.locator('#pickName')).toHaveCount(0);
-    await expect(page.locator('#btnReady')).toBeEnabled();
-    await page.locator('#btnReady').click();
-    await expect(page.locator('#btnReady')).toHaveText('Not ready');
-    await expect(page.locator('#play')).toBeHidden();
-  });
-
-  test('copies the join link', async ({ page, context }) => {
+  test('copies the invite link', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await open(page);
     await createMatch(page);
-    await expect(page.locator('#btnCopyJoin')).toHaveText('Copy join link');
+    await expect(page.locator('#btnCopyJoin')).toHaveText('Copy invite link');
     await page.locator('#btnCopyJoin').click();
     await expect(page.locator('#btnCopyJoin')).toHaveText('Copied');
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/#join=/);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
   });
 
   test('does not report Copied when the clipboard rejects', async ({ page }) => {
@@ -644,49 +677,72 @@ test('an invalid seed can be replaced by another valid candidate', async ({ page
   await expect(page.locator('.preview-panel > .board-preview')).toBeVisible();
 });
 
-test('a resumed player can take Purple while the other player takes Coral', async ({ page }) => {
-  const saved = 'X1:M2:sandbox:5x5:0:tst:CP||C~Rook,P~Vale';
-  await open(page, { fragment: 'resume=' + encodeURIComponent(saved) });
-  await expect(page.getByRole('button', { name: 'Claim Purple', exact: true })).toBeEnabled();
-  await sitDown(page, 'P');
+test('resuming creates a fresh invitation and lets players reclaim their saved colours', async ({ page }) => {
+  await open(page, { fragment: 'resume=' + encodeURIComponent(SAVED) });
+  await sitDown(page, 'Purple');
+  await expect(page).toHaveURL(/#join=[0-9a-f]{32}$/);
   await expect(page.locator('#youAre')).toHaveText('Vale');
-  await expect(page.locator('#youAt')).toContainText('(3,3)');
+  await expect(page.locator('#board .tokslot[data-key="P/0"]')).toHaveAttribute('data-tile', '3,3');
+  await expect(page.locator('#turnInfo')).toHaveText('turn 1');
+  await page.locator('#logToggle').click();
+  await expect(page.locator('#log')).toContainText('Rook held (1,1)');
 });
 
-test('peer departure returns surviving players to the recovery lobby', async ({ page }) => {
-  const saved = 'X1:M2:sandbox:5x5:0:tst:CP||C~Rook,P~Vale';
-  await open(page, { fragment: 'resume=' + encodeURIComponent(saved) });
-  await expect(page.getByRole('button', { name: 'Claim Coral', exact: true })).toBeEnabled();
-  await sitDown(page);
+test('a confirmed departure keeps play interactive until a replacement reclaims the seat', async ({ page }) => {
+  await startMatch(page, { remoteName: 'Vale' });
   await page.evaluate(() => window.__tbtt.depart());
-  await expect(page.locator('#play')).toHaveCount(0);
-  await expect(page.locator('#pickCard')).toBeVisible();
-  await expect(page.locator('#pickRows li[data-color="C"]')).toContainText('you · host');
-  await expect(page.locator('#pickRows li[data-color="C"] .seat-status')).toHaveText('Ready');
-  await expect(page.locator('#pickRows li[data-color="P"]')).toContainText('seat available');
-  await expect(page.locator('#btnCopyJoin')).toHaveText('Copy resume link');
+  await expect(page.locator('#netInfo')).toContainText('Purple disconnected');
+  const finishTurn = await commitTurn(page, 0, 'D', 'H');
+  await expect(page.locator('#turnInfo')).toHaveText('turn 0');
+  await expect(page.locator('#btnUndo')).toBeVisible();
+
+  await page.evaluate(() => window.__tbtt.connectGuest('replacement'));
+  await expect.poll(() => page.evaluate(() => window.__tbtt.views().map((view) => view?.localColor))).toEqual([null]);
+  await page.evaluate(() => window.__tbtt.claimGuest('replacement', 'P'));
+  await expect.poll(() => page.evaluate(() => window.__tbtt.views().map((view) => view?.localColor))).toEqual(['P']);
+  await finishTurn();
+  await expect(page.locator('#turnInfo')).toHaveText('turn 1');
+  await page.locator('#logToggle').click();
+  await expect(page.locator('#log')).toContainText('Vale held (3,3)');
 });
 
-test('snapshot mismatch explains shared-link recovery without replacing local history', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const local = 'X1:M2:sandbox:5x5:0:tst:CP||C~Rook,P~Vale';
-  const remote = 'X1:M2:sandbox:5x5:0:tst:CP|CHPH|C~Rook,P~Vale';
-  await open(page, { fragment: 'resume=' + encodeURIComponent(local), remoteExport: remote });
-  await expect(page.locator('#pickWait')).toContainText('Snapshots differ');
-  await expect(page.locator('#btnReady')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Copy my resume link', exact: true }).click();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(new URLSearchParams(new URL(copied).hash.slice(1)).get('resume')).toBe(local);
-  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('resume')).toBe(local);
+test('an original invitation loads the host history before offering disconnected seats', async ({ page }) => {
+  await open(page, { peers: [], fragment: INVITE });
+  await waitForRoom(page);
+  await page.evaluate((saved) => window.__tbtt.connectHost('fixture-host', saved),
+    'X1:M2:sandbox:5x5:0:tst:CP|CDPH,CHPH,CHPH|C~Rook,P~Vale');
+  await expect(page.locator('#pickRows li[data-color="P"]')).toContainText('Vale');
+  await page.getByRole('button', { name: 'Claim Purple', exact: true }).click();
+  await expect(page.locator('#turnInfo')).toHaveText('turn 3');
+  await expect(page.locator('#youAre')).toHaveText('Vale');
+  await page.locator('#logToggle').click();
+  await expect(page.locator('#log')).toContainText('Rook moved to (2,1) at t1');
+  await expect(page).toHaveURL(new RegExp('#' + INVITE + '$'));
+});
+
+test('two rooms with identical board settings get different invitations', async ({ page }) => {
+  await open(page, { peers: [] });
+  await createMatch(page);
+  await expect(page).toHaveURL(/#join=[0-9a-f]{32}$/);
+  const first = page.url();
+  await page.getByRole('button', { name: 'New match', exact: true }).click();
+  await createMatch(page);
+  await expect(page).toHaveURL(/#join=[0-9a-f]{32}$/);
+  expect(page.url()).not.toBe(first);
 });
 
 for (const [roster, peers] of [['CPT', ['peer-p', 'peer-t']], ['CPTA', ['peer-p', 'peer-t', 'peer-a']]] as const) {
-  test(`${roster.length} players all agree before entering play`, async ({ page }) => {
-    await open(page, { peers: [...peers] });
+  test(`${roster.length} players can play when guests only connect to the host`, async ({ page }) => {
+    await open(page, { peers: [...peers], hostOnly: true });
     await createMatch(page, { roster });
     await sitDown(page);
     await expect(dots(page)).toHaveCount(roster.length);
     await expect(page.locator('#turnInfo')).toHaveText('turn 0');
+    await page.locator('#btnCommit').click();
+    await page.evaluate(async (guestColors) => {
+      for (const color of guestColors) await window.__tbtt.commit('H', color);
+    }, roster.slice(1));
+    await expect(page.locator('#turnInfo')).toHaveText('turn 1');
   });
 }
 
@@ -705,6 +761,8 @@ for (const [size, width] of [['desktop', 1280], ['narrow', 390]] as const) {
       await page.screenshot({ path: join(tmpdir(), `tbtt-stage3-lobby-${size}-${theme}.png`), fullPage: true });
       await page.locator('#pickName').focus();
       await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Choose Purple', exact: true })).toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(page.locator('#btnReady')).toBeFocused();
     });
   }
@@ -716,44 +774,48 @@ test.describe('play screen', () => {
     await expect(page.locator('#setup')).toBeHidden();
     await expect(page.locator('#board .cell')).toHaveCount(25);
     await expect(page.locator('#youAre')).toHaveText('Rook');
-    await expect(page.locator('#youAt')).toHaveText('index 0 · t0 · forward · (1,1)');
+    await expect(page.locator('#youAt')).toHaveText('p0 · t0 · forward');
     await expect(page.locator('#turnInfo')).toHaveText('turn 0');
-    await expect(page.locator('#hashInfo')).toHaveText(/^state [0-9a-f]{4}$/);
-    await expect(page.locator('#netInfo')).toHaveText('Connected · 1 other player');
+    await expect(page.locator('#hashInfo')).toBeHidden();
+    await expect(page.locator('#netInfo')).toHaveText('Connected');
+    await expect(page.locator('#log')).toBeHidden();
+    await page.locator('#logToggle').click();
     await expect(page.locator('#legend')).toContainText('Rook');
     await expect(page.locator('#log li')).toHaveText('No turns yet.');
     await expect(page.locator('#phasePick')).toBeVisible();
     await expect(page.locator('#phaseShare')).toBeHidden();
     await expect(page.locator('#phaseOver')).toBeHidden();
-    await expect(page.locator('#outExport')).toHaveCount(0);
     await expect(page.locator('#pending')).toHaveAttribute(
       'title', 'Priority this turn: Rook › Purple. Still choosing: You, Purple.');
   });
 
-  test('preselects hold and follows the pad', async ({ page }) => {
+  test('preselects Hold and follows a board arrow', async ({ page }) => {
     await startMatch(page);
     await expect(page.locator('#btnCommit')).toHaveText('Commit hold');
-    await expect(page.locator('#moveRail [data-act="H"]')).toHaveClass(/sel/);
+    await expect(action(page, 'H')).toHaveClass(/sel/);
 
-    await page.locator('#moveRail [data-act="D"]').click();
+    await action(page, 'D').click();
     await expect(page.locator('#btnCommit')).toHaveText('Commit right');
-    await expect(page.locator('#moveRail [data-act="D"]')).toHaveClass(/sel/);
-    await expect(page.locator('#moveRail [data-act="H"]')).not.toHaveClass(/sel/);
+    await expect(action(page, 'D')).toHaveCSS('outline-width', '2px');
+    await expect(action(page, 'H')).not.toHaveClass(/sel/);
   });
 
   test('disables a move off the board', async ({ page }) => {
     await startMatch(page, { remoteName: 'Rival' });
-    // Spawn is inset from the corner now, so walk to (0,0) first.
     await resolveTurn(page, 0, 'A', 'H');
     await resolveTurn(page, 1, 'W', 'H');
-    await expect(page.locator('#moveRail [data-act="W"]')).toBeDisabled();
-    await expect(page.locator('#moveRail [data-act="A"]')).toBeDisabled();
-    await expect(page.locator('#moveRail [data-act="D"]')).toBeEnabled();
+    await expect(action(page, 'W')).toHaveCount(0);
+    await expect(action(page, 'A')).toHaveCount(0);
+    await page.locator('#youAt').click();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('a');
+    await expect(page.locator('#btnCommit')).toHaveText('Commit hold');
+    await expect(action(page, 'D')).toBeVisible();
   });
 
-  test('committing offers the action back until someone seals against it', async ({ page }) => {
+  test('a submitted action can be withdrawn before the final submission', async ({ page }) => {
     await startMatch(page);
-    await page.locator('#moveRail [data-act="D"]').click();
+    await action(page, 'D').click();
     await page.locator('#btnCommit').click();
 
     await expect(page.locator('#phaseShare')).toBeVisible();
@@ -768,18 +830,19 @@ test.describe('play screen', () => {
     await expect(page.locator('#btnCommit')).toHaveText('Commit hold');
   });
 
-  test('keeps the resume URL at the completed boundary during a partial turn', async ({ page }) => {
-    await startMatch(page);
-    const boundary = await page.evaluate(() => location.hash);
-    await page.locator('#moveRail [data-act="D"]').click();
-    await page.locator('#btnCommit').click();
-    await expect(page.locator('#phaseShare')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => location.hash)).toBe(boundary);
-
-    await page.reload();
-    await expect(page.locator('#pickCard')).toBeVisible();
-    await expect(page.locator('#pickErr')).toHaveText('');
-    await expect.poll(() => page.evaluate(() => location.hash)).toBe(boundary);
+  test('a resume link includes completed turns only while an action is submitted', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await startMatch(page, { remoteName: 'Vale' });
+    await resolveTurn(page, 0, 'H', 'H');
+    const invitation = page.url();
+    await commitTurn(page, 1, 'D', 'H');
+    await page.locator('#netInfo').click();
+    await page.locator('#btnCopyResume').click();
+    await expect.poll(async () => {
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      return new URLSearchParams(new URL(copied).hash.slice(1)).get('resume');
+    }).toBe(SAVED);
+    await expect(page).toHaveURL(invitation);
   });
 
   test('shows commitment status throughout the turn, including the local player', async ({ page }) => {
@@ -791,11 +854,10 @@ test.describe('play screen', () => {
     await expect(page.locator('#pending')).toHaveAttribute('title', /Still choosing: You\./);
     await expect.poll(() => dotStates(page)).toEqual(['choosing', 'done']);
 
-    await page.locator('#moveRail [data-act="D"]').click();
+    await action(page, 'D').click();
     await page.locator('#btnCommit').click();
-    await expect(page.locator('#pending')).toHaveAttribute('title', /All actions are in\.$/);
-    await expect.poll(() => dotStates(page)).toEqual(['done', 'done']);
-    await releasePeer(page);
+    await expect(page.locator('#turnInfo')).toHaveText('turn 1');
+    await expect.poll(() => dotStates(page)).toEqual(['choosing', 'choosing']);
   });
 
   test('Space commits only from general gameplay focus', async ({ page }) => {
@@ -807,7 +869,7 @@ test.describe('play screen', () => {
 
   test('Space on an interactive control does not commit', async ({ page }) => {
     await startMatch(page);
-    await page.locator('#moveRail [data-act="D"]').click();
+    await action(page, 'H').focus();
     await page.keyboard.press('Space');
     await page.locator('#sl').focus();
     await page.keyboard.press('Space');
@@ -815,21 +877,26 @@ test.describe('play screen', () => {
     await expect(page.locator('#phaseShare')).toBeHidden();
   });
 
+  test('keyboard arrows and WASD select legal moves and Escape resets to Hold', async ({ page }) => {
+    await startMatch(page);
+    await page.locator('#youAt').click();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#btnCommit')).toHaveText('Commit right');
+    await page.keyboard.press('w');
+    await expect(page.locator('#btnCommit')).toHaveText('Commit up');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#btnCommit')).toHaveText('Commit hold');
+  });
+
   test('a resolved turn moves the board, the log and the status line', async ({ page }) => {
     await startMatch(page, { remoteName: 'Rival' });
-    await peerCommit(page, 'H');
-
-    await page.locator('#moveRail [data-act="D"]').click();
-    await page.locator('#btnCommit').click();
-    await expect(page.locator('#phaseShare')).toBeVisible();
-    await expect.poll(() => dotStates(page)).toEqual(['done', 'done']);
-    await expect(page.locator('#btnUndo')).toBeHidden();
-
-    await releasePeer(page);
+    await resolveTurn(page, 0, 'D', 'H');
 
     await expect(page.locator('#turnInfo')).toContainText('turn 1');
-    await expect(page.locator('#youAt')).toHaveText('index 1 · t1 · forward · (2,1)');
+    await expect(page.locator('#youAt')).toHaveText('p1 · t1 · forward');
+    await page.locator('#logToggle').click();
     await expect(page.locator('#log li')).toHaveCount(2);
+    await expect(page.locator('#log .m')).toHaveText(['m0', 'm0']);
     await expect(page.locator('#log')).toContainText('Rook moved to (2,1) at t1');
     await expect(page.locator('#log')).toContainText('Rival held (3,3)');
     await expect(page.locator('#legend')).toContainText('Rival');
@@ -839,11 +906,7 @@ test.describe('play screen', () => {
 
   test('the world turn slider scrubs the playhead back', async ({ page }) => {
     await startMatch(page);
-    await peerCommit(page, 'H');
-    await page.locator('#moveRail [data-act="D"]').click();
-    await page.locator('#btnCommit').click();
-    await expect(page.locator('#phaseShare')).toBeVisible();
-    await releasePeer(page);
+    await resolveTurn(page, 0, 'D', 'H');
     await expect(page.locator('#slo')).toHaveText('t1');
 
     await expect(page.locator('#board .tok')).toHaveCount(2);
@@ -862,11 +925,7 @@ test.describe('play screen', () => {
 
   test('the history control drops the trail', async ({ page }) => {
     await startMatch(page);
-    await peerCommit(page, 'H');
-    await page.locator('#moveRail [data-act="D"]').click();
-    await page.locator('#btnCommit').click();
-    await expect(page.locator('#phaseShare')).toBeVisible();
-    await releasePeer(page);
+    await resolveTurn(page, 0, 'D', 'H');
     await expect(page.locator('#board .trail')).toHaveCount(2);
 
     await expect(page.locator('#rd button.on')).toHaveText('1');
@@ -877,9 +936,9 @@ test.describe('play screen', () => {
     await expect(page.locator('#board .tok')).toHaveCount(2);
   });
 
-  test('foreign legacy claims cannot replace an agreed owner', async ({ page }) => {
+  test('messages from a foreign peer leave the active seat in place', async ({ page }) => {
     await startMatch(page);
-    await deliver(page, '!C~Thief@0-lower', '0-lower');
+    await deliver(page, JSON.stringify({ type: 'seat', epoch: 1, seq: 1, color: 'C', name: 'Thief', ready: true }));
     await expect(page.locator('#play')).toBeVisible();
     await expect(page.locator('#youAre')).toHaveText('Rook');
     await expect(page.locator('#btnCommit')).toBeEnabled();
@@ -892,23 +951,27 @@ test.describe('play screen', () => {
     await expect(page.locator('#pending')).toHaveAttribute('title', /Priority this turn: Rook \u203a Purple\./);
   });
 
-  test('the agreed roster names the other seat before any turns resolve', async ({ page }) => {
+  test('the roster names the other seat before any turns resolve', async ({ page }) => {
     await startMatch(page, { remoteName: 'Rival' });
     await expect(page.locator('#pending')).toHaveAttribute('title', /Rival/);
+    await page.locator('#logToggle').click();
     await expect(page.locator('#legend')).toContainText('Rival');
     await expect(page.locator('#log')).toHaveText('No turns yet.');
   });
 
-  test('the log rules off between turns', async ({ page }) => {
+  test('the log separates entries from different turns', async ({ page }) => {
     await startMatch(page, { remoteName: 'Rival' });
     await resolveTurn(page, 0, 'H', 'H');
+    await page.locator('#logToggle').click();
     await expect(page.locator('#log li.turnsep')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await resolveTurn(page, 1, 'H', 'H');
+    await page.locator('#logToggle').click();
     await expect(page.locator('#log li.turnsep')).toHaveCount(1);
     await expect(page.locator('#log li')).toHaveCount(5);
   });
 
-  test('switching theme redraws the trail at the new floor', async ({ page }) => {
+  test('switching theme redraws trail opacity', async ({ page }) => {
     await startMatch(page, { remoteName: 'Rival' });
     await resolveTurn(page, 0, 'H', 'H');
     await resolveTurn(page, 1, 'H', 'H');
@@ -948,55 +1011,26 @@ test.describe('play screen', () => {
     expect(geometry.within).toBe(true);
   });
 
-  test('marks matching, opposing, and mixed relative directions', async ({ page }) => {
-    await open(page, { fragment: 'resume=' + encodeURIComponent(
-      'X1:M2:sandbox:5x5:0:tst:CP|CDPH,CIPH|C~Rook,P~Vale'
-    ) });
-    await sitDown(page);
+  test('marks forward and mixed bodies using world direction', async ({ page }) => {
+    await resume(page, INVERTED);
 
-    const opposing = page.locator('#board .tok[data-direction="opposing"]');
+    const forward = page.locator('#board .tok[data-direction="forward"]');
     const mixed = page.locator('#board .tok[data-direction="mixed"]');
-    await expect(opposing).toHaveCount(1);
+    await expect(forward).toHaveCount(1);
+    await expect(forward).toHaveAttribute('aria-label', /walking forward/);
     await expect(mixed).toHaveCount(1);
-    await expect(opposing).toHaveAttribute('aria-label', /forward/);
-    await expect(opposing).toHaveAttribute('aria-label', /opposite/);
-    await expect(mixed).toHaveAttribute('aria-label', /backward/);
-    await expect(mixed).toHaveAttribute('aria-label', /same direction|opposite direction/);
+    await expect(mixed).toHaveAttribute('aria-label', /walking forward/);
+    await expect(mixed).toHaveAttribute('aria-label', /walking backward/);
 
-    const trail = page.locator('#board .trail[data-direction="opposing"]');
+    const trail = page.locator('#board .trail[data-direction="forward"]');
     await expect(trail).toHaveCount(2);
-    await expect(trail.first()).toHaveAttribute('title', /forward/);
-    await expect(trail.first()).toHaveAttribute('title', /opposite/);
-    await expect(page.locator('#strip [data-direction="matching"]')).toHaveCount(1);
+    await expect(trail.first()).toHaveAttribute('title', /walking forward/);
+    await expect(page.locator('#strip .time-head[data-direction="backward"]')).toHaveCount(1);
 
-    const mixedToken = page.locator('#board .tok[data-direction="mixed"]');
-    const dark = await opposing.evaluate((node) => {
-      const style = getComputedStyle(node);
-      return { background: style.backgroundColor, border: style.borderStyle };
-    });
-    expect(dark.background).toMatch(/rgba?\(0, 0, 0(?:, 0)?\)/);
-    expect(dark.border).toBe('solid');
-    const darkMixed = await mixedToken.evaluate((node) => {
-      const style = getComputedStyle(node);
-      return { background: style.backgroundImage, border: style.borderStyle };
-    });
-    expect(darkMixed.background).toContain('gradient');
-    expect(darkMixed.border).toBe('solid');
+    await expect(mixed).toHaveCSS('background-image', /gradient/);
     await page.locator('#btnTheme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await expect(opposing).toHaveAttribute('data-direction', 'opposing');
-    const light = await opposing.evaluate((node) => {
-      const style = getComputedStyle(node);
-      return { background: style.backgroundColor, border: style.borderStyle };
-    });
-    expect(light.background).toMatch(/rgba?\(0, 0, 0(?:, 0)?\)/);
-    expect(light.border).toBe('solid');
-    const lightMixed = await mixedToken.evaluate((node) => {
-      const style = getComputedStyle(node);
-      return { background: style.backgroundImage, border: style.borderStyle };
-    });
-    expect(lightMixed.background).toContain('gradient');
-    expect(lightMixed.border).toBe('solid');
+    await expect(mixed).toHaveCSS('background-image', /gradient/);
   });
 
   test('shows both indices in a two-body label', async ({ page }) => {
@@ -1012,18 +1046,18 @@ test.describe('play screen', () => {
     await expect(token).toHaveAttribute('aria-label', /index 1/);
   });
 
-  test('marks opposing timeline dots', async ({ page }) => {
+  test('marks backward timeline dots', async ({ page }) => {
     await startMatch(page, { remoteName: 'Vale' });
     await resolveTurn(page, 0, 'H', 'I');
-    await expect(page.locator('#strip .time-head[data-direction="opposing"]')).toHaveCount(1);
+    await expect(page.locator('#strip .time-head[data-direction="backward"]')).toHaveCount(1);
   });
 
-  test('reclassifies relative directions after viewer inversion', async ({ page }) => {
+  test('keeps another player forward when the viewer inverts', async ({ page }) => {
     await startMatch(page, { remoteName: 'Vale' });
-    await expect(page.locator('#board .tok[data-direction="matching"]')).toHaveCount(2);
+    await expect(page.locator('#board .tok[data-direction="forward"]')).toHaveCount(2);
     await resolveTurn(page, 0, 'I', 'H');
     await expect(page.locator('#board .tok[data-direction="mixed"]')).toHaveCount(1);
-    await expect(page.locator('#board .tok[data-direction="opposing"]')).toHaveCount(1);
+    await expect(page.locator('#board .tok[data-direction="forward"]')).toHaveCount(1);
   });
 
   test('keeps every index in the full token descriptions', async ({ page }) => {
@@ -1038,13 +1072,12 @@ test.describe('play screen', () => {
     }
   });
 
-  test('uses filled markers when bodies share the viewer direction', async ({ page }) => {
+  test('uses filled markers for forward bodies', async ({ page }) => {
     await startMatch(page);
-    const matching = page.locator('#board .tok[data-direction="matching"]');
-    await expect(matching).toHaveCount(2);
-    await expect(matching.first()).toHaveAttribute('aria-label', /forward/);
-    await expect(matching.first()).toHaveAttribute('aria-label', /same direction/);
-    const dark = await matching.first().evaluate((node) => {
+    const forward = page.locator('#board .tok[data-direction="forward"]');
+    await expect(forward).toHaveCount(2);
+    await expect(forward.first()).toHaveAttribute('aria-label', /forward/);
+    const dark = await forward.first().evaluate((node) => {
       const style = getComputedStyle(node);
       return { background: style.backgroundColor, border: style.borderStyle };
     });
@@ -1052,7 +1085,7 @@ test.describe('play screen', () => {
     expect(dark.border).toBe('solid');
     await page.locator('#btnTheme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    const light = await matching.first().evaluate((node) => {
+    const light = await forward.first().evaluate((node) => {
       const style = getComputedStyle(node);
       return { background: style.backgroundColor, border: style.borderStyle };
     });
@@ -1061,8 +1094,7 @@ test.describe('play screen', () => {
   });
 
   test('pins trails in the corner without offsetting a focused token', async ({ page }) => {
-    // Coral's spawn is inset from the corner now, so walk it to (0,0) first
-    // (left, then up) before holding to leave a trail there.
+    // Coral holds at (0,0) so a trail and a current token share the corner.
     await open(page, { fragment: 'resume=' + encodeURIComponent(
       'X1:M2:sandbox:5x5:0:tst:CP|CAPH,CWPH,CHPH|C~Rook,P~Vale'
     ) });
@@ -1070,7 +1102,6 @@ test.describe('play screen', () => {
 
     const cell = page.locator('#board .cell').first();
     await expect(cell.locator('.trail-cluster.corner')).toHaveCount(1);
-    // The token sits in the bodies layer now, so measure it against the cell it covers.
     const geometry = await page.locator('#board').evaluate((node) => {
       const cellNode = node.querySelector('.cell')!;
       const box = cellNode.getBoundingClientRect();
@@ -1078,7 +1109,7 @@ test.describe('play screen', () => {
       const trails = cellNode.querySelector('.trail-cluster')!.getBoundingClientRect();
       const center = (r: DOMRect, axis: 'x' | 'y') => axis === 'x'
         ? r.left + r.width / 2 : r.top + r.height / 2;
-      // The token is a circle, so box overlap says nothing: measure the corner it leaves free.
+      // Measure the distance from the circle's center to the nearest point on the trail.
       const cx = center(token, 'x'), cy = center(token, 'y'), r = token.width / 2;
       const near = (lo: number, hi: number, v: number) => Math.max(lo, Math.min(hi, v));
       const px = near(trails.left, trails.right, cx), py = near(trails.top, trails.bottom, cy);
@@ -1119,9 +1150,12 @@ test.describe('play screen', () => {
 
   test('the state hash moves with the match', async ({ page }) => {
     await startMatch(page, { remoteName: 'Vale' });
+    await page.locator('#netInfo').click();
     const before = await stateHash(page);
-    await expect(page.locator('#hashInfo')).toHaveText('state ' + before);
+    await expect(page.locator('#hashInfo')).toBeVisible();
+    await page.locator('#netInfo').click();
     await resolveTurn(page, 0, 'D', 'H');
+    await page.locator('#netInfo').click();
     const after = await stateHash(page);
     expect(after).not.toBe(before);
     await expect(page.locator('#hashInfo')).toHaveText('state ' + after);
@@ -1131,7 +1165,6 @@ test.describe('play screen', () => {
 // (2,1) after a D from the spawn; (1,1) holds Coral's t0 body.
 const INVERTED = 'X1:M2:sandbox:5x5:0:tst:CP|CDPH,CIPH|C~Rook,P~Vale';
 
-// Open a 5x5 match straight into play from a resume link.
 async function resume(page: Page, log: string) {
   await open(page, { fragment: 'resume=' + encodeURIComponent(log) });
   await sitDown(page);
@@ -1141,23 +1174,22 @@ async function resume(page: Page, log: string) {
 const at = (page: Page, x: number, y: number) => page.locator('#board .cell').nth(y * 5 + x);
 
 test.describe('board targets', () => {
-  test('paints one target per legal move with its index and world turn', async ({ page }) => {
+  test('paints one arrow per legal move', async ({ page }) => {
     await startMatch(page);
-    const targets = page.locator('#board .cell[data-target]');
+    const targets = page.locator('#board .cell[data-act]');
     await expect(targets).toHaveCount(4);
     await expect.poll(
-      () => targets.evaluateAll((els) => els.map((e) => e.getAttribute('data-target')).sort())
+      () => targets.evaluateAll((els) => els.map((e) => e.getAttribute('data-act')).sort())
     ).toEqual(['A', 'D', 'S', 'W']);
-    await expect(targets.locator('.tgt-p')).toHaveText(['1', '1', '1', '1']);
-    await expect(targets.locator('.tgt-t')).toHaveText(['t1', 't1', 't1', 't1']);
-    await expect(at(page, 2, 1)).toHaveAttribute('data-target', 'D');
+    await expect(targets.locator('.tgt')).toHaveText(['↑', '←', '→', '↓']);
+    await expect(at(page, 2, 1)).toHaveAttribute('data-act', 'D');
   });
 
-  test('hold and invert paint nothing', async ({ page }) => {
+  test('Hold and Invert have no board arrows', async ({ page }) => {
     await startMatch(page);
-    await expect(page.locator('#board .cell[data-target="H"]')).toHaveCount(0);
-    await expect(page.locator('#board .cell[data-target="I"]')).toHaveCount(0);
-    await expect(at(page, 1, 1)).not.toHaveAttribute('data-target', /./);
+    await expect(page.locator('#board .cell[data-act="H"]')).toHaveCount(0);
+    await expect(page.locator('#board .cell[data-act="I"]')).toHaveCount(0);
+    await expect(at(page, 1, 1)).not.toHaveAttribute('data-act', /./);
     await expect(at(page, 1, 1).locator('.tgt')).toHaveCount(0);
   });
 
@@ -1165,17 +1197,17 @@ test.describe('board targets', () => {
     await startMatch(page);
     await at(page, 2, 1).click();
     await expect(page.locator('#btnCommit')).toHaveText('Commit right');
-    await expect(page.locator('#moveRail [data-act="D"]')).toHaveClass(/sel/);
+    await expect(action(page, 'D')).toHaveCSS('outline-width', '2px');
   });
 
   test('an occupied tile greys out with its reason and no readout', async ({ page }) => {
     await resume(page, INVERTED);
     const blocked = at(page, 1, 1);
     await expect(blocked).toHaveAttribute('title', 'Blocked by occupied');
-    await expect(blocked).not.toHaveAttribute('data-target', /./);
+    await expect(blocked).not.toHaveAttribute('data-act', /./);
     await expect(blocked.locator('.tgt')).toHaveCount(0);
     await expect(blocked).toHaveCSS('opacity', '0.55');
-    await expect(page.locator('#board .cell[data-target]')).toHaveCount(3);
+    await expect(page.locator('#board .cell[data-act]')).toHaveCount(3);
   });
 
   test('a wall behind a move stays a wall and offers nothing', async ({ page }) => {
@@ -1185,15 +1217,15 @@ test.describe('board targets', () => {
     await resolveTurn(page, 0, 'S', 'H');
 
     const wall = at(page, 1, 3);
-    await expect(wall).not.toHaveAttribute('data-target', /./);
+    await expect(wall).not.toHaveAttribute('data-act', /./);
     await expect(wall.locator('.tgt')).toHaveCount(0);
     await expect(wall).toHaveCSS('opacity', '0.38');
-    await expect(page.locator('#board .cell[data-target]')).toHaveCount(3);
+    await expect(page.locator('#board .cell[data-act]')).toHaveCount(3);
   });
 });
 
 test.describe('priority dots', () => {
-  test('the order follows this turn, not the roster', async ({ page }) => {
+  test('the dots follow the current turn’s priority order', async ({ page }) => {
     await resume(page, INVERTED);
     await expect.poll(() => dotOrder(page)).toEqual(['P', 'C']);
     await expect(page.locator('#pending')).toHaveAttribute(
@@ -1209,75 +1241,75 @@ test.describe('priority dots', () => {
   });
 });
 
-test.describe('rails', () => {
-  test('both rails fold and reopen', async ({ page }) => {
-    await startMatch(page);
-    await expect(page.locator('#logRail')).toBeVisible();
-    await expect(page.locator('#moveRail')).toBeVisible();
-    await expect(page.locator('#logStrip')).toHaveCount(0);
-    await expect(page.locator('#moveStrip')).toHaveCount(0);
+test.describe('play overlays', () => {
+  for (const width of [390, 1280]) {
+    test(`the log opens and dismisses at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await startMatch(page, { remoteName: 'Vale' });
+      await expect(page.locator('#actions')).toBeVisible();
+      await expect(page.locator('#log')).toBeHidden();
+      await expect(page.locator('#strip')).toBeVisible();
+      await expect(page.locator('#btnCopyResume')).toBeHidden();
+      await expect(page.locator('#copyDiagnostics')).toBeHidden();
 
-    await page.locator('#btnLogFold').click();
-    await expect(page.locator('#logRail')).toHaveCount(0);
-    await expect(page.locator('#log')).toHaveCount(0);
-    await expect(page.locator('#logStrip .vlabel')).toHaveText('LOG · 0 events');
-    await expect(page.locator('#btnLogOpen')).toBeEnabled();
+      await page.locator('#logToggle').click();
+      await expect(page.locator('#log')).toBeVisible();
+      await expect(page.locator('#legend')).toContainText('Vale');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#log')).toBeHidden();
 
-    await page.locator('#btnMoveFold').click();
-    await expect(page.locator('#moveRail')).toHaveCount(0);
-    await expect(page.locator('#phasePick')).toHaveCount(0);
-    await expect(page.locator('#moveStrip #pending')).toBeVisible();
-    await expect(page.locator('#btnCommitStrip')).toBeVisible();
+      await page.locator('#logToggle').click();
+      await page.mouse.click(2, 2);
+      await expect(page.locator('#log')).toBeHidden();
+      await expect(page.locator('#actions #btnCommit')).toBeInViewport({ ratio: 1 });
+    });
+  }
 
-    await page.locator('#btnLogOpen').click();
-    await expect(page.locator('#log li')).toHaveText('No turns yet.');
-    await page.locator('#btnMoveOpen').click();
-    await expect(page.locator('#moveStrip')).toHaveCount(0);
-    await expect(page.locator('#phasePick')).toBeVisible();
-  });
+  test.describe('touch input', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test('toasts stand in for the folded log, newest first', async ({ page }) => {
-    await startMatch(page, { remoteName: 'Vale' });
-    await resolveTurn(page, 0, 'H', 'H');
-    await resolveTurn(page, 1, 'D', 'H');
-    await expect(page.locator('#toasts')).toHaveCount(0);
+    test('chooses, commits, withdraws and opens overlays by touch', async ({ page }) => {
+      await startMatch(page);
+      await action(page, 'D').tap();
+      await expect(page.locator('#btnCommit')).toHaveText('Commit right');
+      await action(page, 'H').tap();
+      await expect(page.locator('#btnCommit')).toHaveText('Commit hold');
+      await action(page, 'I').tap();
+      await expect(action(page, 'I')).toHaveAttribute('aria-pressed', 'true');
+      await page.locator('#btnCommit').tap();
+      await expect.poll(() => dotStates(page)).toEqual(['done', 'choosing']);
 
-    await page.locator('#btnLogFold').click();
-    const toasts = page.locator('#toasts .toast');
-    await expect(toasts).toHaveCount(3);
-    await expect(toasts.first()).toContainText('t1');
-    await expect(toasts.last()).toContainText('t0');
-    await expect(page.locator('#toasts .toast.a2')).toHaveCount(1);
-    await expect(page.locator('#toasts .toast.a3')).toHaveCount(1);
+      await page.locator('#btnUndo').tap();
+      await expect.poll(() => dotStates(page)).toEqual(['choosing', 'choosing']);
+      await page.locator('#logToggle').tap();
+      await expect(page.locator('#log')).toBeVisible();
+      await page.touchscreen.tap(2, 2);
+      await expect(page.locator('#log')).toBeHidden();
 
-    await page.locator('#btnLogOpen').click();
-    await expect(page.locator('#toasts')).toHaveCount(0);
-  });
-
-  test('a narrow viewport folds both rails and locks them shut', async ({ page }) => {
-    await startMatch(page);
-    await page.setViewportSize({ width: 1000, height: 800 });
-    await expect(page.locator('#logStrip')).toBeVisible();
-    await expect(page.locator('#moveStrip')).toBeVisible();
-    await expect(page.locator('#btnLogOpen')).toBeDisabled();
-    await expect(page.locator('#btnMoveOpen')).toBeDisabled();
-  });
-
-  test('the folded strip commits', async ({ page }) => {
-    await startMatch(page);
-    await page.locator('#btnMoveFold').click();
-    await expect(page.locator('#btnCommitStrip')).toBeEnabled();
-    await page.locator('#btnCommitStrip').click();
-    await expect(page.locator('#btnCommitStrip')).toBeDisabled();
-    await expect.poll(() => dotStates(page)).toEqual(['done', 'choosing']);
-
-    await page.locator('#btnMoveOpen').click();
-    await expect(page.locator('#phaseShare')).toBeVisible();
+      await resolveTurn(page, 0, 'H', 'H');
+      await page.locator('#timelineToggle').tap();
+      const chart = page.locator('#instrument svg');
+      await expect(chart).toBeVisible();
+      const [first] = await chartColumns(chart);
+      await page.touchscreen.tap(first!.x, first!.y);
+      await expect(page.locator('#slo')).toHaveText('t0');
+      await page.touchscreen.tap(2, 2);
+      await expect(page.locator('#instrument')).toBeHidden();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    });
   });
 });
 
-test.describe('dock', () => {
-  test('pressing the world turn raises the instrument', async ({ page }) => {
+function chartColumns(chart: Locator) {
+  return chart.evaluate((svg) => {
+    const box = svg.getBoundingClientRect();
+    const ticks = [...svg.querySelectorAll('text')].filter((el) => /^t\d+$/.test(el.textContent ?? ''));
+    return ticks.map((tick) => ({ x: box.x + Number(tick.getAttribute('x')), y: box.y + 12 }));
+  });
+}
+
+test.describe('expanded timeline', () => {
+  test('holding the world turn slider opens the timeline', async ({ page }) => {
     await startMatch(page);
     await expect(page.locator('#instrument')).toHaveCount(0);
     await expect(page.locator('#scrim')).toHaveCount(0);
@@ -1293,7 +1325,7 @@ test.describe('dock', () => {
     await expect(page.locator('#scrim')).toHaveCount(0);
   });
 
-  test('the instrument keeps its scale and its row height as lanes appear', async ({ page }) => {
+  test('the timeline keeps its label size and row height as lanes appear', async ({ page }) => {
     await open(page);
     await createMatch(page, { w: '7', h: '7' });
     await sitDown(page);
@@ -1303,7 +1335,6 @@ test.describe('dock', () => {
       await page.mouse.down();
       await expect(page.locator('#instrument')).toBeVisible();
     };
-    // The SVG draws in CSS pixels, so a tick label is 10px whatever the viewBox would have scaled it to.
     const metrics = async () => {
       await raise();
       const out = {
@@ -1316,7 +1347,6 @@ test.describe('dock', () => {
     };
 
     const before = await metrics();
-    // Two inversions put Rook on three lanes.
     const mine = ['D', 'H', 'I', 'S', 'I', 'H'];
     for (let turn = 0; turn < mine.length; turn++) {
       await resolveTurn(page, turn, mine[turn]!, 'H');
@@ -1328,7 +1358,6 @@ test.describe('dock', () => {
     expect(after).toEqual(before);
 
     await raise();
-    // This script reaches t2, so the chart has three columns and the focus band fills one.
     const geom = await page.locator('#instrument svg').evaluate((svg) => {
       const ticks = [...svg.querySelectorAll('text')]
         .filter((t) => /^t\d+$/.test(t.textContent ?? ''));
@@ -1343,7 +1372,7 @@ test.describe('dock', () => {
     await page.mouse.up();
   });
 
-  test('the chart leaves future turns open without a cap marker', async ({ page }) => {
+  test('the timeline shades unexplored turns beyond the horizon', async ({ page }) => {
     await open(page, { remoteName: 'Vale' });
     await createMatch(page);
     await sitDown(page);
@@ -1353,69 +1382,80 @@ test.describe('dock', () => {
     await expect(page.locator('#instrument')).toBeVisible();
     await expect(page.locator('#instrument rect[fill="url(#tl-fog)"]')).toHaveCount(1);
     await expect(page.locator('#instrument rect[fill="url(#tl-fog)"] title')).toHaveText('unexplored · t5 onward');
-    await expect(page.locator('#instrument line[stroke="var(--bad-br)"]')).toHaveCount(0);
     await expect(page.locator('#instrument svg')).toHaveAttribute('aria-label', /world turns t0 to t4/);
     await page.mouse.up();
   });
 
-  test('the legend waits for a hover', async ({ page }) => {
+  test('clicks and drags along chart columns without entering unexplored turns', async ({ page }) => {
     await startMatch(page);
-    await expect(page.locator('#legpop')).toBeHidden();
-    await page.locator('.legwrap').hover();
-    await expect(page.locator('#legpop')).toBeVisible();
-    await expect(page.locator('#legpop #legend')).toBeVisible();
-    await expect(page.locator('#legpop .keyhint')).toContainText(
-      'Arrows or WASD: choose. Enter or Space: commit. Esc: clear.');
+    for (let turn = 0; turn < 3; turn++) await resolveTurn(page, turn, 'H', 'H');
+    const toggle = page.locator('#timelineToggle');
+    const chart = page.locator('#instrument svg');
+    const focus = page.locator('#slo');
+    await toggle.click();
+    await expect(chart).toBeVisible();
+    const columns = await chartColumns(chart);
+    expect(columns).toHaveLength(4);
+    const [first, second, third] = columns;
+
+    await page.mouse.click(first!.x, first!.y);
+    await expect(focus).toHaveText('t0');
+    await expect(chart).toBeVisible();
+    await page.mouse.move(second!.x, second!.y);
+    await page.mouse.down();
+    await expect(focus).toHaveText('t1');
+    await page.mouse.move(third!.x, third!.y, { steps: 3 });
+    await expect(focus).toHaveText('t2');
+    await page.mouse.up();
+
+    const fog = await chart.locator('rect[fill="url(#tl-fog)"]').boundingBox();
+    expect(fog).not.toBeNull();
+    await page.mouse.click(fog!.x + fog!.width / 2, fog!.y + 6);
+    await expect(focus).toHaveText('t2');
+    await expect(chart).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(chart).toBeHidden();
+    await toggle.click();
+    await toggle.click();
+    await expect(chart).toBeHidden();
   });
 });
 
 test.describe('layout', () => {
-  test('every strip row shares one column grid', async ({ page }) => {
+  test('player history rows align markers for the same world turn', async ({ page }) => {
     await startMatch(page, { remoteName: 'Vale' });
     await resolveTurn(page, 0, 'D', 'H');
     await resolveTurn(page, 1, 'D', 'H');
 
-    // The unexplored block used to hang off the bar row alone, compressing its columns while the
-    // heads and numbers above and below it kept the full width.
-    const rows = await page.locator('#strip > div').evaluateAll(
-      (els) => els.map((el) => [...el.children].map((c) => Math.round(c.getBoundingClientRect().left))));
-    expect(rows.length).toBeGreaterThan(1);
-    for (const row of rows) expect(row).toEqual(rows[0]);
-  });
-
-  test('the folded commit button stays legible under the pointer', async ({ page }) => {
-    await startMatch(page);
-    await page.locator('#btnMoveFold').click();
-    const paint = () => page.locator('#btnCommitStrip').evaluate(
-      (el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color].join(' '));
-
-    const rest = await paint();
-    await page.locator('#btnCommitStrip').hover();
-    // The generic button:hover rule used to win and flip the fill dark under a dark tick.
-    expect(await paint()).not.toBe(rest);
-    expect(await paint()).not.toContain('rgb(43, 42, 47)');
+    const rows = page.locator('#strip .history-row');
+    await expect(rows).toHaveCount(2);
+    const columns = await rows.locator('.time-head').evaluateAll(
+      (markers) => markers.map((marker) => marker.getAttribute('cx')));
+    expect(columns).toHaveLength(2);
+    expect(columns[0]).toBe(columns[1]);
   });
 
   test('the connection dot follows the channel', async ({ page }) => {
     await startMatch(page);
     await expect(page.locator('#netInfo .dot')).toHaveAttribute('data-state', 'good');
-    await expect(page.locator('#netInfo')).toHaveText('Connected · 1 other player');
+    await expect(page.locator('#netInfo')).toHaveText('Connected');
   });
 });
 
 test.describe('turn animation', () => {
-  test('reduced motion sets no motion at all', async ({ page }) => {
+  test('reduced motion skips token animations', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await startMatch(page, { remoteName: 'Vale' });
     await expect(page.locator('#board')).toHaveClass(/noanim/);
     await resolveTurn(page, 0, 'D', 'H');
-    await expect(page.locator('#youAt')).toHaveText('index 1 · t1 · forward · (2,1)');
+    await expect(page.locator('#youAt')).toHaveText('p1 · t1 · forward');
     await expect(page.locator('#board .tokslot[data-motion]')).toHaveCount(0);
   });
 
   type Flight = { key: string | null; tile: string | null; moving: boolean; snapped: boolean };
 
-  // data-motion survives a teleport, so watch the live rect between the two tiles instead.
+  // A snapped token can retain data-motion. Measure its position between tiles.
   function flight(page: Page, from: readonly [number, number], to: readonly [number, number], ms: number) {
     return page.evaluate(([f, t, span]) => new Promise<Flight>((done) => {
       const board = document.querySelector('#board')!;
@@ -1442,7 +1482,6 @@ test.describe('turn animation', () => {
     }), [from, to, ms] as const);
   }
 
-  // Latest moment any staged transition or keyframe finishes, as delay + duration.
   function motionEnd(page: Page) {
     return page.locator('#board .bodies.staged').evaluate((bodies) => {
       const ms = (v: string) => v.split(',').map((part) => {
@@ -1512,24 +1551,23 @@ test.describe('turn animation', () => {
     await resolveTurn(page, 2, 'D', 'H');
     await page.keyboard.press('Escape');
 
-    // Coral walks t1..t3 along row 1, so each notch back slides it from (3,1) to (2,1).
     await page.locator('#sl').press('ArrowLeft');
-    await page.waitForTimeout(300); // a real gap: the second press has to land inside MOTION_MS
+    await page.waitForTimeout(300); // Let the first slide start before scrubbing again.
     await page.locator('#sl').press('ArrowLeft');
     expect(await flight(page, [3, 1], [2, 1], 300))
       .toEqual({ key: 'C/0', tile: '2,1', moving: true, snapped: false });
   });
 
-  test('a resolved turn slides its token instead of teleporting', async ({ page }) => {
+  test('a resolved turn slides the token between tiles', async ({ page }) => {
     await startMatch(page, { remoteName: 'Vale' });
     await resolveTurn(page, 0, 'D', 'H');
     await page.keyboard.press('Escape');
     await expect(page.locator('#board .tokslot[data-motion]')).toHaveCount(0);
 
-    // Priority rotates each turn, so the scene's slot order flips under Coral here.
-    const reveal = await commitTurn(page, 1, 'D', 'H');
-    await reveal();
-    // .25s of stagger in front of the .4s slide, so the window covers both.
+    // Coral's slot changes render order when priority rotates.
+    const finishTurn = await commitTurn(page, 1, 'D', 'H');
+    await finishTurn();
+    // Sample through the 250 ms delay and 400 ms slide.
     expect(await flight(page, [2, 1], [3, 1], 750))
       .toEqual({ key: 'C/0', tile: '3,1', moving: true, snapped: false });
   });
@@ -1548,8 +1586,7 @@ test.describe('turn animation', () => {
     await expect.poll(() => slidKeys(page)).toEqual(['C/0', 'C/1']);
   });
 
-  // Coral inverts on (3,1) at t2, so t2 holds both legs on one tile. The S after it is the turn
-  // they part: t1 carries p1 on (2,1) and p4 on (3,2).
+  // Coral's legs share (3,1) at t2 and occupy (2,1) and (3,2) at t1.
   async function playToTheSplit(page: Page) {
     await open(page);
     await createMatch(page, { w: '7', h: '7' });
@@ -1567,7 +1604,6 @@ test.describe('turn animation', () => {
     await expect(split).toHaveCount(1);
     await expect(split).toHaveAttribute('data-key', 'C/1');
     await expect(split).toHaveAttribute('data-tile', '3,2');
-    // One tile up from (3,2) is the (3,1) it shared, and it rides the .25s move beat.
     expect(await split.evaluate((el) => [
       getComputedStyle(el).animationName,
       getComputedStyle(el).animationDelay,
@@ -1581,13 +1617,12 @@ test.describe('turn animation', () => {
     await expect(page.locator('#board .tokslot[data-motion]')).toHaveCount(0);
   });
 
-  test('a leg rejoining the inversion tile travels onto it and leaves nothing behind', async ({ page }) => {
+  test('a merging leg travels to the inversion tile and its temporary element clears', async ({ page }) => {
     await playToTheSplit(page);
     await page.keyboard.press('Escape');
     await expect(page.locator('#board .tokslot[data-motion]')).toHaveCount(0);
 
-    // Scrubbing forward onto the inversion turn merges the two legs back onto one tile. Preact
-    // drops the newer leg's element, so the motion plays on a held copy.
+    // Preact removes the merging leg's element. A temporary copy animates the merge.
     await page.locator('#sl').press('ArrowRight');
     await expect(page.locator('#slo')).toHaveText('t2');
     const ghost = page.locator('#board .tokslot.ghost');
@@ -1604,7 +1639,7 @@ test.describe('turn animation', () => {
     await expect(page.locator('#board .tokslot.ghost')).toHaveCount(0);
   });
 
-  test('a resolved turn stages its motions and a scrub does not', async ({ page }) => {
+  test('turn resolution staggers motions and scrubbing starts them together', async ({ page }) => {
     await startMatch(page, { remoteName: 'Vale' });
     await resolveTurn(page, 0, 'D', 'H');
     const bodies = page.locator('#board .bodies');
@@ -1615,33 +1650,30 @@ test.describe('turn animation', () => {
     await resolveTurn(page, 1, 'I', 'H');
     const inverting = page.locator('#board .tokslot[data-motion="invert"] .tok');
     await expect(inverting).toHaveCount(1);
-    // Moves at .25s, inversions at .65s: the sequence is the delays, not the wall clock.
     expect(await inverting.evaluate((el) => getComputedStyle(el).animationDelay)).toBe('0.65s');
 
     await page.locator('#sl').press('ArrowLeft');
     await expect(page.locator('#slo')).toHaveText('t0');
     await expect(bodies).not.toHaveClass(/staged/);
-    // Unstaged, the shorthand's two transitions each report their own delay.
+    // Computed style reports a delay for each of the two transitions.
     expect(await delayOf(page, 'C/0')).toBe('0s, 0s');
   });
 
-  test('an inversion settles the pill open and draws nothing over it', async ({ page }) => {
+  test('the inversion animation finishes at the two-body token’s width', async ({ page }) => {
     await startMatch(page, { remoteName: 'Vale' });
     await resolveTurn(page, 0, 'D', 'H');
     await resolveTurn(page, 1, 'I', 'H');
 
     await expect(page.locator('#board .tokslot[data-motion="invert"]')).toHaveCount(1);
-    // Hold the slot by key, not by motion: the last assertion runs after the motion clears.
+    // The slot keeps its key after the motion attribute clears.
     const slot = page.locator('#board .tokslot[data-key="C/0"]');
     const tok = slot.locator('.tok');
     await expect(tok).toHaveClass(/tok-many/);
     await expect(tok).toHaveAttribute('data-direction', 'mixed');
     expect(await tok.evaluate((el) => getComputedStyle(el).animationName)).toBe('tok-settle');
-    await expect(page.locator('#board .turnback')).toHaveCount(0);
     const last = await motionEnd(page);
     expect(last.worst, last.where).toBeLessThanOrEqual(1200);
 
-    // The settle ends on what the renderer already draws, so nothing jumps when the motion clears.
     const ended = await tok.evaluate((el) => {
       for (const a of el.getAnimations()) a.finish();
       return getComputedStyle(el).width;
@@ -1653,33 +1685,34 @@ test.describe('turn animation', () => {
 
   test('losing the key while blocked plays the bounce and the fade together', async ({ page }) => {
     await startBootstrap(page);
-    // Rook grabs the key and inverts; on the last turn it walks into Bishop, who wins the tile
-    // and takes the key, so one slot owes both a bounce and a fade.
-    const mine = ['D', 'A', 'D', 'I', 'H', 'S'];
-    const theirs = ['H', 'H', 'H', 'I', 'A', 'W'];
+    const mine = 'DAISIS', theirs = 'IIIIAA';
     for (let turn = 0; turn < mine.length; turn++) {
       await resolveTurn(page, turn, mine[turn]!, theirs[turn]!);
     }
 
-    const blocked = page.locator('#board .tokslot[data-key="C/0"]');
+    const blocked = page.locator('#board .tokslot[data-key="C/2"]');
     await expect(blocked).toHaveAttribute('data-motion', 'bounce');
     await expect(blocked).toHaveAttribute('data-key-motion', 'lost');
-    const thief = page.locator('#board .tokslot[data-key="P/1"]');
+    const thief = page.locator('#board .tokslot[data-key="P/4"]');
     await expect(thief).toHaveAttribute('data-key-motion', 'grab');
     await expect(thief).toHaveAttribute('data-motion', 'slide');
   });
 
-  test('a front keeps its element as the world turn advances', async ({ page }) => {
+  // Bishop steals from a recorded Rook, starting a key front.
+  async function playToKeySteal(page: Page) {
     await startBootstrap(page);
     const mine = ['D', 'H', 'H', 'H', 'H', 'H'];
     const theirs = ['H', 'H', 'H', 'I', 'A', 'W'];
     for (let turn = 0; turn < mine.length; turn++) {
       await resolveTurn(page, turn, mine[turn]!, theirs[turn]!);
     }
+  }
+
+  test('a front keeps its element as the world turn advances', async ({ page }) => {
+    await playToKeySteal(page);
 
     const front = page.locator('#board .frontslot');
     await expect(front).toHaveAttribute('data-key', 'P#0');
-    // Tag the node: keyed by world turn the front remounts here and the tag goes with it.
     await front.evaluate((el) => { (el as HTMLElement & { tag?: number }).tag = 7; });
 
     await resolveTurn(page, 6, 'D', 'H');
@@ -1688,15 +1721,9 @@ test.describe('turn animation', () => {
   });
 
   test('staged key-transfer motions finish inside the animation window', async ({ page }) => {
-    await startBootstrap(page);
-    // Bishop steals from a recorded Rook, so this turn stages a slide, a grab, a loss and a front.
-    const mine = ['D', 'H', 'H', 'H', 'H', 'H'];
-    const theirs = ['H', 'H', 'H', 'I', 'A', 'W'];
-    for (let turn = 0; turn < mine.length; turn++) {
-      await resolveTurn(page, turn, mine[turn]!, theirs[turn]!);
-    }
+    await playToKeySteal(page);
     await expect(page.locator('#board .frontslot')).toHaveCount(1);
-    // clear() cancels everything at MOTION_MS, so anything landing later loses its tail.
+    // The motion layer clears after 1,200 ms.
     const last = await motionEnd(page);
     expect(last.worst, last.where).toBeLessThanOrEqual(1200);
   });
@@ -1707,11 +1734,8 @@ test.describe('turn animation', () => {
     const slot = page.locator('#board .tokslot[data-key="C/0"]');
     await expect(slot).toHaveAttribute('data-motion', 'slide');
 
-    // Committing flips `choosing`, which is a real input to sceneAt, so the scene is rebuilt
-    // while the slide is still running. Dispatched rather than clicked: a real pointerdown is
-    // the deliberate skip-to-the-end, and that is not what this test is about.
-    await peerCommit(page, 'H');
-    await page.locator('#moveRail [data-act="D"]').dispatchEvent('click');
+    // Committing rebuilds the scene. Dispatch clicks directly to avoid skipping the animation on pointerdown.
+    await action(page, 'D').dispatchEvent('click');
     await page.locator('#btnCommit').dispatchEvent('click');
     await expect(page.locator('#phaseShare')).toBeVisible();
 
@@ -1724,8 +1748,7 @@ test.describe('turn animation', () => {
     await resolveTurn(page, 0, 'D', 'H');
     const slot = page.locator('#board .tokslot[data-key-motion="grab"]');
     await expect(slot).toHaveCount(1);
-    // Without a fill mode the mark sits at the destination for the .65s of stagger, then
-    // jumps back to the source tile to start its slide.
+    // Backwards fill holds the key mark at its source during the 650 ms delay.
     expect(await slot.locator('.key-mark').evaluate(
       (el) => getComputedStyle(el).animationFillMode)).toBe('both');
     expect(await slot.evaluate(
@@ -1743,21 +1766,13 @@ test.describe('bootstrap', () => {
       const match = Match.fromConfig({ mode: 'bootstrap', w: 7, h: 7, wallPct: 0, seed: 'test', roster });
       const coral = 'DDHHDHAIHHSAAHH';
       const purple = 'WWAWDDSISSHHHHH';
-      for (let turn = 0; turn < coral.length; turn++) {
-        const hash = match.view('C').hash;
-        for (const color of roster) {
-          const action = color === 'C' ? coral[turn]! : color === 'P' ? purple[turn]! : 'H';
-          expect(match.submit({ turn, hash, color, action })).toEqual({ ok: true });
-        }
-      }
+      script(match, { C: coral, P: purple, ...(viewer === 'T' ? { T: 'H'.repeat(coral.length) } : {}) });
       const exported = match.export({ C: 'Rook', P: 'Bishop', T: 'Knight' });
       await open(page, { peers: viewer === 'T' ? ['stub-peer', 'stub-peer-2'] : ['stub-peer'],
         fragment: 'resume=' + encodeURIComponent(exported) });
-      await page.getByRole('button', { name: `Claim ${claim}`, exact: true }).click();
-      await preparePeers(page);
-      await page.locator('#btnReady').click();
+      await sitDown(page, claim);
       await expect(page.locator('#phaseOver')).toBeVisible();
-      await expect(page.locator('#phaseOver h3')).toHaveText(text);
+      await expect(page.locator('#phaseOver')).toHaveText(text);
       await expect(page.locator('#turnInfo')).toHaveText(text + ' at turn 15');
       await expect(page.locator('#btnCommit')).toBeHidden();
     });
@@ -1766,7 +1781,9 @@ test.describe('bootstrap', () => {
   test('a key carried home at t0 wins the match', async ({ page }) => {
     await startBootstrap(page);
     await resolveTurn(page, 0, 'D', 'H');
+    await page.locator('#logToggle').click();
     await expect(page.locator('#log')).toContainText('Rook picked up the key at (2,1) t1');
+    await page.keyboard.press('Escape');
     const keyMark = page.locator('#board .key-mark');
     await expect(keyMark).toHaveCount(1);
     await expect(keyMark).toHaveAttribute('data-side', '0,1');
@@ -1775,12 +1792,12 @@ test.describe('bootstrap', () => {
     await resolveTurn(page, 2, 'H', 'H');
 
     await expect(page.locator('#phaseOver')).toBeVisible();
-    await expect(page.locator('#phaseOver h3')).toHaveText('You won');
+    await expect(page.locator('#phaseOver')).toHaveText('You won');
     await expect(page.locator('#turnInfo')).toHaveText('You won at turn 3');
     await expect(page.locator('#phasePick')).toBeHidden();
     await expect(page.locator('#phaseShare')).toBeHidden();
     await expect(page.locator('#pending')).toHaveCount(0);
-    await expect(page.locator('#moveRail [data-act="D"]')).toBeHidden();
+    await expect(action(page, 'D')).toBeHidden();
     await expect(page.locator('#btnCommit')).toBeHidden();
   });
 
@@ -1802,13 +1819,14 @@ test.describe('bootstrap', () => {
       await resolveTurn(page, turn, mine[turn]!, theirs[turn]!);
     }
 
+    await page.locator('#logToggle').click();
     await expect(page.locator('#log')).toContainText('Bishop took the key from Rook at (2,2) t1');
+    await page.keyboard.press('Escape');
     const title = 'reaches you in 3 turns';
     const front = page.locator('#board .frontslot');
     await expect(front).toHaveCount(1);
     await expect(front.locator('.front-mark')).toHaveAttribute('title', title);
     await expect(page.locator('#board .front-mark')).toHaveCount(1);
-    // Fronts sit in the bodies layer, so check the slot covers (2,1).
     const offset = await page.locator('#board').evaluate((node) => {
       const slot = node.querySelector('.frontslot')!.getBoundingClientRect();
       const cell = node.querySelectorAll('.cell')[1 * 5 + 2]!.getBoundingClientRect();
@@ -1818,18 +1836,29 @@ test.describe('bootstrap', () => {
     expect(offset.dy).toBeLessThan(2);
     const tick = page.locator('#strip .front-tick');
     await expect(tick).toHaveCount(1);
-    await expect(tick).toHaveAttribute('title', title);
-    const purple = await page.evaluate(() => getComputedStyle(document.querySelector('#strip .front-tick')!).borderBottomColor);
-    const rook = await page.evaluate(() => getComputedStyle(document.querySelector('#board .tok')!).borderColor);
-    expect(purple).not.toBe(rook);
+    await expect(tick.locator('title')).toHaveText(title);
+    await expect(page.locator('#strip .front-eta')).toHaveCount(0);
+    await page.locator('#timelineToggle').click();
+    await expect(page.locator('#instrument .front-eta')).toHaveText('3');
 
     const keyMark = page.locator('#board .key-mark');
     await expect(keyMark).toHaveCount(1);
     await expect(keyMark).toHaveAttribute('data-side', '0,1');
   });
 
+  test('the timeline hides a front beyond the viewer’s horizon', async ({ page }) => {
+    const saved = 'X1:M2:bootstrap:5x5:0:tst:CPT|CDPHTI,CHPHTI,CHPHTI,CHPITI,CHPATI,CHPWTI|C~Rook,P~Bishop,T~Knight';
+    await open(page, { peers: ['stub-peer', 'stub-peer-2'], fragment: 'resume=' + encodeURIComponent(saved) });
+    await sitDown(page, 'Teal');
+    await expect(page.locator('#strip .front-tick')).toHaveCount(0);
+    await page.locator('#timelineToggle').click();
+    await expect(page.locator('#instrument svg')).toHaveAttribute('aria-label', /world turns t0 to t0/);
+    await expect(page.locator('#instrument .front-tick, #instrument .front-eta')).toHaveCount(0);
+  });
+
   test('the legend lists the key and fronts only in bootstrap', async ({ page }) => {
     await startBootstrap(page);
+    await page.locator('#logToggle').click();
     const legend = page.locator('#legend');
     await expect(legend.locator('.key-key')).toHaveCount(1);
     await expect(legend.locator('.front-key')).toHaveCount(1);
@@ -1838,6 +1867,7 @@ test.describe('bootstrap', () => {
 
   test('the sandbox legend has no key entry', async ({ page }) => {
     await startMatch(page);
+    await page.locator('#logToggle').click();
     await expect(page.locator('#legend .key-key')).toHaveCount(0);
     await expect(page.locator('#legend .spawn-key')).toHaveCount(1);
     await expect(page.locator('#board .key-mark')).toHaveCount(0);
@@ -1853,3 +1883,46 @@ test.describe('bootstrap', () => {
     await expect(page.locator('#board .cell[data-spawn]')).toHaveCount(2);
   });
 });
+
+test('game diagnostics include only completed turns and identify protocol errors', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await startMatch(page, { remoteName: 'PrivateRival' });
+  await resolveTurn(page, 0, 'H', 'H');
+  await commitTurn(page, 1, 'D', 'A');
+  await deliver(page, 'private-packet', 'stub-peer');
+  await page.locator('#netInfo').click();
+  await page.getByRole('button', { name: 'Copy diagnostics' }).click();
+  await expect(page.locator('#copyDiagnostics')).toHaveText('Copied');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).not.toMatch(/PrivateRival|Rook|private-packet|nonce|#resume/);
+  const { replay, events } = JSON.parse(text);
+  expect(replay).toBe('X1:M2:sandbox:5x5:0:tst:CP|CHPH|');
+  expect(events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ event: 'resolved', turn: 1, hash: await stateHash(page), ms: expect.any(Number) }),
+    expect.objectContaining({ event: 'rejected', reason: 'invalid envelope' })
+  ]));
+});
+
+test('connection controls fit a phone screen during play', async ({ page }) => {
+  await startMatch(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.locator('#netInfo').click();
+  await expect(page.getByRole('button', { name: 'Download diagnostics' })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+for (const motion of ['reduce', 'no-preference'] as const) {
+  test('stuck feedback with motion preference ' + motion, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await open(page, { fragment: 'resume=' + encodeURIComponent('X1:M2:sandbox:5x5:0:abc:CP|CHPW,CHPA,CIPI|C~Rook,P~Vale') });
+    await sitDown(page);
+    await resolveTurn(page, 3, 'D', 'W');
+    await expect(page.locator('#stuckNotice')).toHaveText('Stuck!');
+    await expect(page.locator('#youAt')).toContainText('p3 · t2');
+    await expect(page.locator('#board [data-tile="1,1"].stuck-pulse')).toHaveCount(motion === 'reduce' ? 0 : 1);
+    await expect(page.locator('#stuckNotice')).toBeHidden();
+    await expect(page.locator('.stuck-pulse')).toHaveCount(0);
+    await page.locator('#logToggle').click();
+    await expect(page.locator('#log')).toContainText('Rook was stuck');
+  });
+}

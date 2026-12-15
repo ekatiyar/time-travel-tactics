@@ -8,7 +8,13 @@ const LANE_H = 14;
 const ROW_TOP = 18;
 const ROW_H = MAX_LANES * LANE_H + 12;
 const AXIS_H = 26;
-// The unexplored hatch gets a fixed slice. Columns take everything else, however few there are.
+const COMPACT_ROW = 17;
+const COMPACT_TOP = 6;
+
+export function chartHeight(players: number, expanded: boolean): number {
+  return (expanded ? ROW_TOP + players * ROW_H : COMPACT_TOP + players * COMPACT_ROW) + AXIS_H;
+}
+
 const FOG_W = 80;
 
 // Keep the axis near a dozen labels however far the horizon reaches.
@@ -41,24 +47,25 @@ export type Instrument = {
   rows: InstrumentRow[];
 };
 
-export function instrumentAt(view: View, width: number): Instrument {
+export function instrumentAt(view: View, width: number, expanded = true): Instrument {
   const horizon = Math.max(0, view.me.horizon);
   const running = view.outcome.status === 'running';
 
-  // Scale to the turns reached.
   const left = GUTTER;
-  const right = width - RIGHT;
-  const colW = (right - left - (running ? FOG_W : 0)) / (horizon + 1);
+  const right = Math.max(width - RIGHT, left + 1);
+  const colW = (right - left - (running ? Math.min(FOG_W, width / 8, (right - left) / 2) : 0)) / (horizon + 1);
   const x = (t: number): number => left + t * colW + colW / 2;
 
   const lanes = lanesOf(view);
-  const height = ROW_TOP + lanes.length * ROW_H + AXIS_H;
+  const rowHeight = expanded ? ROW_H : COMPACT_ROW;
+  const inset = expanded ? ROW_TOP : COMPACT_TOP;
+  const height = chartHeight(lanes.length, expanded);
   const rows = lanes.map((row, i) => {
-    const top = ROW_TOP + i * ROW_H;
-    return { ...row, top, laneY: (lane: number): number => top + 14 + lane * LANE_H };
+    const top = inset + i * rowHeight;
+    return { ...row, top, laneY: (lane: number): number => top + (expanded ? 14 + lane * LANE_H : 8) };
   });
 
-  const step = tickStep(horizon);
+  const step = Math.max(tickStep(horizon), Math.ceil(22 / colW));
   const ticks: number[] = [];
   for (let t = 0; t <= horizon; t += step) ticks.push(t);
 

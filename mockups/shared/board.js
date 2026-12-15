@@ -1,6 +1,3 @@
-// Shared SVG board renderer in the current prototype's visual language.
-// Pages call MK.board(el, opts) to get a baseline board, then decorate the returned api.
-// Everything here is mockup scaffolding, not game code.
 (function () {
   const F = window.FIX, C = window.COLORS;
   const NS = 'http://www.w3.org/2000/svg';
@@ -31,12 +28,12 @@
     return F.keys.find((k) => k.color === b.color && k.p === b.p);
   }
 
-  // opts: { focusT, lookBack, cell (px), trails, keys, fronts, spawns, labels, ghosts, dimHistory, showWalls, hideBodies, onCell }
   function board(container, opts) {
     const o = Object.assign({
       focusT: F.me.t, lookBack: 4, cell: 44, trails: true, keys: true, fronts: true,
       spawns: true, labels: true, showWalls: true, hideBodies: false, ghosts: false, gap: 2
     }, opts || {});
+    const filled = o.forwardFilled ? 1 : F.me.dir;
     const s = o.cell, W = F.w * s, H = F.h * s;
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', class: 'mk-board', style: 'display:block;max-width:100%;height:auto' });
     const layers = {};
@@ -47,7 +44,6 @@
     const walls = new Set(F.walls.map((p) => key(p[0], p[1])));
     const cx = (x) => x * s + s / 2, cy = (y) => y * s + s / 2;
 
-    // Tiles
     for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) {
       const isWall = walls.has(key(x, y));
       const r = el('rect', {
@@ -58,7 +54,6 @@
       if (o.onCell) o.onCell(r, x, y, isWall);
       layers.tiles.appendChild(r);
     }
-    // Spawns
     if (o.spawns) for (const c of F.roster) {
       const sp = F.spawns[c];
       layers.spawns.appendChild(el('rect', {
@@ -66,12 +61,10 @@
         stroke: C[c].hex, 'stroke-width': 2, 'stroke-dasharray': '5 4'
       }));
     }
-    // Center key when unheld at focus
     if (o.keys && F.keyAtCenter.includes(o.focusT) && !o.hideBodies) {
       layers.keys.appendChild(el('rect', { x: cx(F.center[0]) - s * 0.15, y: cy(F.center[1]) - s * 0.15, width: s * 0.3, height: s * 0.3, rx: 2, fill: 'var(--key)', stroke: 'var(--surface-0)' }));
     }
     const lo = Math.max(0, o.focusT - o.lookBack);
-    // Trails: history dots in a corner cluster per tile
     if (o.trails && !o.hideBodies) {
       const byTile = new Map();
       for (const b of F.bodies) if (b.t >= lo && b.t < o.focusT) {
@@ -88,13 +81,12 @@
           const px = hasFocus ? b.x * s + s - r - 3 - i * (r * 2 + 2) : cx(b.x) - ((dots.length - 1) * (r * 2 + 3)) / 2 + i * (r * 2 + 3);
           const py = hasFocus ? b.y * s + r + 3 : cy(b.y);
           layers.trails.appendChild(el('circle', {
-            cx: px, cy: py, r, fill: b.dir === F.me.dir ? C[b.color].hex : 'transparent', stroke: C[b.color].hex, 'stroke-width': 1.2, opacity: op,
+            cx: px, cy: py, r, fill: b.dir === filled ? C[b.color].hex : 'transparent', stroke: C[b.color].hex, 'stroke-width': 1.2, opacity: op,
             title: `${F.names[b.color]} · index ${b.p} · t${b.t} · ${b.dir === 1 ? 'forward' : 'backward'}`
           }));
         });
       }
     }
-    // Bodies at focus
     if (!o.hideBodies) {
       const byTile = new Map();
       for (const b of F.bodies) if (b.t === o.focusT) {
@@ -103,7 +95,7 @@
       for (const [, list] of byTile) {
         list.sort((a, b) => a.p - b.p);
         const b0 = list[0], col = C[b0.color];
-        const dirs = new Set(list.map((b) => b.dir === F.me.dir ? 'm' : 'o'));
+        const dirs = new Set(list.map((b) => b.dir === filled ? 'm' : 'o'));
         const fill = dirs.size > 1 ? `url(#mixed-${b0.color})` : dirs.has('m') ? col.hex : 'transparent';
         const many = list.length > 1;
         const w = many ? s * 0.88 : s * 0.7, h = s * 0.7;
@@ -119,7 +111,6 @@
           svg.appendChild(defs);
         }
         layers.bodies.appendChild(g);
-        // Key marks
         if (o.keys) for (const b of list) {
           const k = heldBy(b);
           if (!k) continue;
@@ -130,7 +121,6 @@
         }
       }
     }
-    // Fronts as triangles
     if (o.fronts && !o.hideBodies) for (const f of F.fronts) if (f.t >= lo && f.t <= o.focusT) {
       const x0 = f.x * s + s * 0.06, y0 = f.y * s + s * 0.94, w = s * 0.14, h = s * 0.12;
       layers.fronts.appendChild(el('path', { d: `M${x0},${y0} l${w},0 l${-w / 2},${-h} z`, fill: C[f.color].hex, title: `front · reaches you in ${f.gap} turns` }));
@@ -140,7 +130,6 @@
     return { svg, layers, s, cx, cy, el, opts: o };
   }
 
-  // Timeline strip in the current style, returns svg
   function strip(container, opts) {
     const o = Object.assign({ focusT: F.me.t, lookBack: 4, width: 700 }, opts || {});
     const span = F.me.horizon + 1, colW = o.width / (span + 2);

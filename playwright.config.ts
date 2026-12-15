@@ -13,7 +13,7 @@ export default defineConfig({
   projects: [
     {
       name: 'ui',
-      testMatch: /ui\.spec\.ts/,
+      testMatch: /(?:diagnostics|ui)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
     {

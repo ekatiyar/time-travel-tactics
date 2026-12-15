@@ -1,34 +1,51 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import type { Action } from '../play/src/engine/index.js';
+import { action, createMatch, stateHash } from './helpers/browser.js';
+
+type Trace = { direction: 'sent' | 'received'; data: string; peer?: string | string[] };
+type Packet = {
+  type: string; turn?: number; color?: string; action?: string | null; submitted?: string[]; save?: string;
+};
 
 declare global {
   interface Window {
-    __wire: string[];
+    __wire: Trace[];
+    __peerId: string;
   }
 }
 
 const LIVE = 60_000;
 const RESOLVE = 30_000;
-
-type Packet = { v: number; type: string; value: { turn?: number; color?: string; action?: string; nonce?: string } };
-function packets(wire: string[]): Packet[] { return wire.map((text) => JSON.parse(text) as Packet); }
+const INVITE = /^join=[0-9a-f]{32}$/;
 
 // Wrap the room in place because its callbacks are accessors.
 function wireTap(file: string): string {
   return `
-import { joinRoom as real } from './${file}?real';
+import { joinRoom as real, selfId } from './${file}?real';
 export * from './${file}?real';
 
-export function joinRoom(config, roomId) {
-  const room = real(config, roomId);
+export function joinRoom(config, roomId, callbacks) {
+  window.__peerId = selfId;
+  const room = real(config, roomId, callbacks);
   const make = room.makeAction.bind(room);
   room.makeAction = (ns, cfg) => {
     const action = make(ns, cfg);
     const send = action.send.bind(action);
-    action.send = (data, ...rest) => {
-      window.__wire.push(String(data));
-      return send(data, ...rest);
+    action.send = (data, options) => {
+      window.__wire.push({ direction: 'sent', data: String(data), peer: options?.target });
+      return send(data, options);
     };
+    const receive = Object.getOwnPropertyDescriptor(action, 'onMessage');
+    Object.defineProperty(action, 'onMessage', {
+      ...receive,
+      set(handler) {
+        receive.set.call(action, handler && ((data, context) => {
+          window.__wire.push({ direction: 'received', data: String(data), peer: context.peerId });
+          return handler(data, context);
+        }));
+      },
+    });
     return action;
   };
   return room;
@@ -44,7 +61,19 @@ test.beforeEach(() => {
   errors = [];
 });
 
-test.afterEach(async () => {
+test.afterEach(async ({}, info) => {
+  if (info.status !== info.expectedStatus || errors.length) {
+    // A failed join can leave the two browsers in different phases.
+    await Promise.allSettled(contexts.map(async (context, i) => {
+      const [page] = context.pages();
+      if (!page) return;
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 3000 }),
+        page.getByText('Download diagnostics', { exact: true }).dispatchEvent('click', {}, { timeout: 2000 }),
+      ]);
+      await info.attach(`peer-${i + 1}.json`, { path: await download.path(), contentType: 'application/json' });
+    }));
+  }
   await Promise.all(contexts.map((c) => c.close()));
   contexts = [];
   expect(errors).toEqual([]);
@@ -57,7 +86,7 @@ async function open(browser: Browser, label: string, fragment = ''): Promise<Pag
   page.on('pageerror', (e) => errors.push(`page ${label}: ${e.message}`));
   await page.addInitScript(() => { window.__wire = []; });
 
-  // Intercept the content-hashed lazy chunk but leave source maps and ?real alone.
+  // The wire tap loads the real Trystero chunk through the ?real URL.
   await page.route(/\/dist\/[^/?]+\.js(\?|$)/, (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/main.js') || url.searchParams.has('real')) return route.continue();
@@ -68,195 +97,200 @@ async function open(browser: Browser, label: string, fragment = ''): Promise<Pag
   return page;
 }
 
-async function turnInfo(page: Page): Promise<string> {
-  return (await page.locator('#turnInfo').textContent()) ?? '';
-}
-
-// The turn and the state hash sit in separate spans.
-async function stateHash(page: Page): Promise<string> {
-  const info = await page.locator('#hashInfo').textContent();
-  const hash = /state ([0-9a-f]{4})/.exec(info ?? '')?.[1];
-  if (!hash) throw new Error(`no state hash in "${info}"`);
-  return hash;
-}
-
-// The dot row carries per-player commitment; its order follows this turn's priority.
 function dotStates(page: Page): Promise<Record<string, string>> {
   return page.locator('#pending .pdot').evaluateAll(
     (els) => Object.fromEntries(els.map((e) => [e.dataset.color ?? '', e.dataset.state ?? '']))
   );
 }
 
-function wireOf(page: Page): Promise<string[]> {
-  return page.evaluate(() => window.__wire);
+async function wireOf(page: Page, direction: Trace['direction']) {
+  return (await page.evaluate(() => window.__wire))
+    .filter((entry) => entry.direction === direction)
+    .map(({ data, peer }) => ({ packet: JSON.parse(data) as Packet, peer }));
 }
 
-async function sitDown(page: Page, label: string, color: string, name: string, resumed = false) {
-  if (resumed) await page.getByRole('button', { name: `Claim ${color === 'C' ? 'Coral' : 'Purple'}`, exact: true }).click();
-  if (resumed) await expect(page.locator(`#pickRows li[data-color="${color}"]`)).toContainText('you', { timeout: LIVE });
-  else {
-    await expect(page.locator('#pickName'), `page ${label}: the relay connection did not assign a seat`)
-      .toBeVisible({ timeout: LIVE });
-    await page.locator('#pickName').fill(name);
-  }
-  await expect(page.locator('#btnReady'), `page ${label}: ownership was never confirmed`)
-    .toBeEnabled({ timeout: LIVE });
+function seat(page: Page, color: string) {
+  return page.locator(`#pickRows li[data-color="${color}"]`);
+}
+
+async function readyAs(page: Page, color: string, name: string) {
+  const input = seat(page, color).locator('#pickName');
+  await expect(input).toBeEnabled({ timeout: LIVE });
+  await input.fill(name);
+  await expect(seat(page, color).locator('.seat-tags')).toContainText('you', { timeout: LIVE });
   await page.locator('#btnReady').click();
-  await expect(page.locator('#play'), `page ${label}: owners never agreed on the starting snapshot`)
-    .toBeVisible({ timeout: LIVE });
-  await expect(page.locator('#btnCommit')).toBeEnabled({ timeout: LIVE });
 }
 
-async function createMatch(page: Page, cfg: { mode: string; seed: string }) {
-  await page.locator(`[data-mode="${cfg.mode}"]`).click();
-  await page.getByText('Advanced', { exact: true }).click();
-  await page.locator('#fW').fill('5');
-  await page.locator('#fH').fill('5');
-  await page.locator('#fWall').fill('0');
-  await page.locator('#fSeed').fill(cfg.seed);
-  await page.locator('[data-roster="CP"]').click();
-  await page.locator('#btnMake').click();
-  return `M2:${cfg.mode}:5x5:0:${cfg.seed}:CP`;
+async function copyFragment(page: Page, label: string) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.bringToFront();
+  const details = page.locator('#play details.connection');
+  const toggle = details.locator('summary');
+  const wasClosed = await details.isVisible() && (await details.getAttribute('open')) === null;
+  if (wasClosed) await toggle.click();
+  const button = page.getByRole('button', { name: label, exact: true });
+  await expect(button).toBeVisible();
+  const id = await button.getAttribute('id');
+  await button.click();
+  await expect(page.locator(`#${id}`)).toHaveText('Copied');
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  if (wasClosed) await toggle.click();
+  return new URL(clipboard).hash.slice(1);
 }
 
-// Both pages commit the given actions; the turn is done when both leave the share phase.
-async function playActions(a: Page, b: Page, turn: number, actA: string, actB: string) {
-  const before = await turnInfo(a);
-  expect(before).toContain(`turn ${turn}`);
-  expect(await turnInfo(b), `turn ${turn}: the two pages did not open the same turn`).toBe(before);
-  expect(await stateHash(b), `turn ${turn}: the two pages did not open the turn on the same state`)
-    .toBe(await stateHash(a));
-  await a.locator(`#moveRail [data-act="${actA}"]`).click();
-  await a.locator('#btnCommit').click();
-  await b.locator(`#moveRail [data-act="${actB}"]`).click();
-  await b.locator('#btnCommit').click();
-  for (const [label, page] of [['A', a], ['B', b]] as const) {
-    await expect(page.locator('#turnInfo'), `turn ${turn}: page ${label} never resolved the turn`)
-      .not.toHaveText(before, { timeout: RESOLVE });
-    await expect(page.locator('#phaseShare')).toBeHidden();
-  }
-  // A finished match reads "You won" on one side, so only compare the turn while it is running.
-  const after = await turnInfo(a);
-  if (after.startsWith('turn ')) {
-    expect(after, `turn ${turn}: the two pages disagree on the turn`).toBe(await turnInfo(b));
-  }
-  expect(await stateHash(a), `turn ${turn}: the two pages disagree on the state hash`)
-    .toBe(await stateHash(b));
+async function createRoom(page: Page, mode: string, roster = 'CP') {
+  await createMatch(page, { mode, seed: randomBytes(6).toString('hex'), roster });
+  const invite = await copyFragment(page, 'Copy invite link');
+  expect(invite).toMatch(INVITE);
+  return invite;
 }
 
-async function playTurn(a: Page, b: Page, turn: number) {
-  const before = await turnInfo(a);
-  expect(before).toContain(`turn ${turn}`);
-  expect(await turnInfo(b), `turn ${turn}: the two pages did not open the same turn`).toBe(before);
-  expect(await stateHash(b), `turn ${turn}: the two pages did not open the turn on the same state`)
-    .toBe(await stateHash(a));
-
-  await a.locator('#moveRail [data-act="D"]').click();
-  await a.locator('#btnCommit').click();
-  await expect(a.locator('#phaseShare'), `turn ${turn}: page A's commitment did not go in`)
-    .toBeVisible();
-  await expect
-    .poll(() => dotStates(a), { message: `turn ${turn}: page A does not show page B still choosing` })
-    .toEqual({ C: 'done', P: 'choosing' });
-  await expect(a.locator('#pending'), `turn ${turn}: page A never learned page B's name`)
-    .toHaveAttribute('title', /Still choosing: Vale\./);
-
-  const held = await wireOf(a);
-  expect(packets(held).some((packet) => packet.type === 'commit' && packet.value.turn === turn && packet.value.color === 'C'),
-    `turn ${turn}: page A's commitment never went out`).toBe(true);
-  expect(packets(held).filter((packet) => packet.type === 'reveal').length,
-    `turn ${turn}: page A revealed before page B had committed anything`).toBe(turn);
-
-  expect(await turnInfo(b), `turn ${turn}: page B advanced on page A's commitment alone`)
-    .toBe(before);
-  await expect(b.locator('#phaseShare')).toBeHidden();
-
-  await b.locator('#moveRail [data-act="A"]').click();
-  await b.locator('#btnCommit').click();
-
-  for (const [label, page] of [['A', a], ['B', b]] as const) {
-    await expect(
-      page.locator('#turnInfo'),
-      `turn ${turn}: page ${label} never resolved the turn`
-    ).toContainText(`turn ${turn + 1}`, { timeout: RESOLVE });
-    await expect(page.locator('#phaseShare')).toBeHidden();
-  }
-  expect(await turnInfo(a), `turn ${turn}: the two pages disagree on the turn`)
-    .toBe(await turnInfo(b));
-  expect(await stateHash(a), `turn ${turn}: the two pages disagree on the state hash`)
-    .toBe(await stateHash(b));
+async function commit(page: Page, key: Action) {
+  await action(page, key).click();
+  await page.locator('#btnCommit').click();
 }
 
-test('two players resolve two turns over real relays', async ({ browser }) => {
-  const seed = randomBytes(6).toString('hex');
+async function expectTurn(pages: Page[], turn: number) {
+  await Promise.all(pages.map((page) => expect(page.locator('#turnInfo')).toHaveText(`turn ${turn}`, { timeout: LIVE })));
+  const hashes = await Promise.all(pages.map(stateHash));
+  expect(new Set(hashes).size, `turn ${turn}: the pages disagree on the state hash`).toBe(1);
+}
+
+async function playActions(a: Page, b: Page, turn: number, actA: Action, actB: Action, end = false) {
+  await expectTurn([a, b], turn);
+  await commit(a, actA);
+  await commit(b, actB);
+  if (end) {
+    await Promise.all([a, b].map((page) => expect(page.locator('#phaseOver')).toBeVisible({ timeout: RESOLVE })));
+    expect(await stateHash(a)).toBe(await stateHash(b));
+  } else await expectTurn([a, b], turn + 1);
+}
+
+async function expectPosition(page: Page, color: 'C' | 'P', tile: string) {
+  await expect(page.locator(`#board [data-key="${color}/0"]`)).toHaveAttribute('data-tile', tile);
+}
+
+async function reclaim(page: Page, color: 'Coral' | 'Purple', name: string) {
+  await page.getByRole('button', { name: `Claim ${color}`, exact: true }).click({ timeout: LIVE });
+  await expect(page.locator('#youAre')).toHaveText(name, { timeout: LIVE });
+  await expect(page.locator('#btnReady')).toBeHidden();
+}
+
+test('only the host receives an unresolved guest choice over real relays', async ({ browser }) => {
+  test.setTimeout(180_000);
   const a = await open(browser, 'A');
+  const invite = await createRoom(a, 'sandbox', 'CPT');
+  const b = await open(browser, 'B', invite);
+  await expect(b.locator('#pickRows li')).toHaveCount(3, { timeout: LIVE });
+  await expect(b.locator('#pickRows .seat-tags').filter({ hasText: /\byou\b/ })).toHaveCount(0);
+  await expect(seat(a, 'P').locator('.seat-status')).toHaveText('Open seat');
+  await readyAs(a, 'C', 'Rook');
+  await readyAs(b, 'P', 'Vale');
+  const c = await open(browser, 'C', invite);
+  await readyAs(c, 'T', 'Ash');
+  await expectTurn([a, b, c], 0);
 
-  const code = await createMatch(a, { mode: 'bootstrap', seed });
-  const b = await open(browser, 'B', 'join=' + encodeURIComponent(code));
-  await expect(b.locator('#pickRows li')).toHaveCount(2);
+  await commit(b, 'A');
+  await expect(b.locator('#phaseShare')).toBeVisible();
+  await expect.poll(() => dotStates(c)).toEqual({ C: 'choosing', P: 'done', T: 'choosing' });
+  const host = await a.evaluate(() => window.__peerId);
+  const guest = await b.evaluate(() => window.__peerId);
+  const choice = { type: 'submit', turn: 0, color: 'P', action: 'A' };
+  expect(await wireOf(b, 'sent')).toContainEqual({ packet: expect.objectContaining(choice), peer: host });
+  expect(await wireOf(a, 'received')).toContainEqual({ packet: expect.objectContaining(choice), peer: guest });
+  const observed = await wireOf(c, 'received');
+  expect(observed.filter(({ packet }) => packet.type === 'submit' || packet.action !== undefined)).toEqual([]);
+  const status = observed.find(({ packet }) => packet.type === 'state' && packet.submitted?.includes('P'));
+  expect(status).toBeDefined();
+  expect(status?.packet.save).toBeUndefined();
+  await expectTurn([a, b, c], 0);
 
-  await Promise.all([sitDown(a, 'A', 'C', 'Rook'), sitDown(b, 'B', 'P', 'Vale')]);
-
-  await playTurn(a, b, 0);
-  await playTurn(a, b, 1);
-
-  const wireA = await wireOf(a);
-  const wireB = await wireOf(b);
-
-  const allowed = new Set(['hello', 'lobby', 'request', 'consent', 'proposal', 'activate', 'ack', 'commit', 'reveal', 'checkpoint']);
-  for (const [label, wire] of [['A', wireA], ['B', wireB]] as const) {
-    const messages = packets(wire);
-    expect(messages.every((packet) => packet.v === 2 && allowed.has(packet.type)), `page ${label} sent foreign protocol traffic`).toBe(true);
-    expect(messages.filter((packet) => packet.type === 'commit').length, `page ${label} sent under two commitments`).toBeGreaterThanOrEqual(2);
-    expect(messages.filter((packet) => packet.type === 'reveal').length, `page ${label} sent under two reveals`).toBeGreaterThanOrEqual(2);
-    for (const packet of messages.filter((packet) => packet.type === 'commit')) {
-      expect(packet.value.action).toBeUndefined();
-      expect(packet.value.nonce).toBeUndefined();
-    }
-  }
-
+  await b.getByRole('button', { name: 'Change my action' }).click();
+  await expect.poll(() => dotStates(c)).toEqual({ C: 'choosing', P: 'choosing', T: 'choosing' });
+  await commit(b, 'H');
+  await expect.poll(() => dotStates(c)).toEqual({ C: 'choosing', P: 'done', T: 'choosing' });
+  await commit(a, 'H');
+  await commit(c, 'H');
+  await expectTurn([a, b, c], 1);
+  await expectPosition(b, 'P', '3,3');
 });
 
 test('a bootstrap win is reported on both sides over real relays', async ({ browser }) => {
-  const seed = randomBytes(6).toString('hex');
   const a = await open(browser, 'A');
-  const code = await createMatch(a, { mode: 'bootstrap', seed });
-  const b = await open(browser, 'B', 'join=' + encodeURIComponent(code));
-  await expect(b.locator('#pickRows li')).toHaveCount(2);
+  const invite = await createRoom(a, 'bootstrap');
+  const b = await open(browser, 'B', invite);
+  await Promise.all([readyAs(a, 'C', 'Rook'), readyAs(b, 'P', 'Vale')]);
 
-  await Promise.all([sitDown(a, 'A', 'C', 'Rook'), sitDown(b, 'B', 'P', 'Vale')]);
-
-  // Coral steps beside the center, picks up the key, turns around, and holds home at t0.
   await playActions(a, b, 0, 'D', 'H');
+  await a.locator('#logToggle').click();
+  await expect(a.locator('#log')).toBeVisible();
   await expect(a.locator('#log')).toContainText('Rook picked up the key at (2,1) t1');
+  await a.locator('#logToggle').click();
   await playActions(a, b, 1, 'I', 'H');
-  await playActions(a, b, 2, 'H', 'H');
-
-  await expect(a.locator('#phaseOver'), 'page A never saw the match end').toBeVisible({ timeout: RESOLVE });
+  await playActions(a, b, 2, 'H', 'H', true);
   await expect(a.locator('#phaseOver h3')).toHaveText('You won');
-  await expect(b.locator('#phaseOver'), 'page B never saw the match end').toBeVisible({ timeout: RESOLVE });
   await expect(b.locator('#phaseOver h3')).toHaveText('Rook won');
 });
 
-
-test('host loss transfers coordination and a resumed visitor reclaims Coral', async ({ browser }) => {
+test('the surviving guest hosts and keeps its pending choice when Coral rejoins', async ({ browser }) => {
   test.setTimeout(180_000);
-  const seed = randomBytes(6).toString('hex');
   const a = await open(browser, 'A');
-  const code = await createMatch(a, { mode: 'sandbox', seed });
-  const b = await open(browser, 'B', 'join=' + encodeURIComponent(code));
-  await Promise.all([sitDown(a, 'A', 'C', 'Rook'), sitDown(b, 'B', 'P', 'Vale')]);
+  const invite = await createRoom(a, 'sandbox');
+  const b = await open(browser, 'B', invite);
+  await Promise.all([readyAs(a, 'C', 'Rook'), readyAs(b, 'P', 'Vale')]);
   await playActions(a, b, 0, 'H', 'H');
-  const fragment = await b.evaluate(() => location.hash.slice(1));
+  await playActions(a, b, 1, 'H', 'H');
+  expect(await copyFragment(b, 'Copy invite link')).toBe(invite);
   const boundaryHash = await stateHash(b);
+
+  await commit(b, 'A');
+  await expect(a.locator('#pending .pdot[data-color="P"]')).toHaveAttribute('data-state', 'done');
   await a.context().close();
-  await expect(b.locator('#play')).toBeHidden({ timeout: LIVE });
-  await expect(b.locator('#pickCard'), 'the survivor did not return to the vacant-seat lobby').toBeVisible({ timeout: LIVE });
-  const c = await open(browser, 'C', fragment);
-  await expect(c.getByRole('button', { name: 'Claim Coral', exact: true })).toBeEnabled({ timeout: LIVE });
-  await sitDown(c, 'C', 'C', 'Rook', true);
-  await expect(b.locator('#btnCommit')).toBeEnabled({ timeout: LIVE });
-  expect(await stateHash(b)).toBe(boundaryHash);
+  await expect(b.locator('#netInfo')).toContainText('Coral disconnected', { timeout: LIVE });
+  await expect(b.locator('#play')).toBeVisible();
+  await expect(b.locator('#phaseShare')).toBeVisible();
+
+  const c = await open(browser, 'C', invite);
+  await reclaim(c, 'Coral', 'Rook');
+  await expectTurn([b, c], 2);
   expect(await stateHash(c)).toBe(boundaryHash);
-  await playActions(c, b, 1, 'H', 'H');
+  await commit(c, 'H');
+  await expectTurn([b, c], 3);
+  await expectPosition(b, 'P', '2,3');
+});
+
+test('a copied save previews completed history and resumes in a fresh real room', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const a = await open(browser, 'A');
+  const invite = await createRoom(a, 'sandbox');
+  const b = await open(browser, 'B', invite);
+  await Promise.all([readyAs(a, 'C', 'Rook'), readyAs(b, 'P', 'Vale')]);
+  await playActions(a, b, 0, 'D', 'H');
+  const savedHash = await stateHash(a);
+  await commit(a, 'S');
+  const save = await copyFragment(a, 'Copy resume link');
+  expect(save).toMatch(/^resume=.+/);
+
+  const c = await open(browser, 'C', save);
+  const preview = c.locator('#resumePreview');
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText('Rook');
+  await expect(preview).toContainText('Vale');
+  await expect(preview).toContainText(/1 completed turn|saved turn 1/i);
+  await expect(preview.getByRole('button', { name: 'New match', exact: true })).toBeVisible();
+  await c.getByRole('button', { name: 'Resume game', exact: true }).click();
+  const restoredInvite = await copyFragment(c, 'Copy invite link');
+  expect(restoredInvite).toMatch(INVITE);
+  expect(restoredInvite).not.toBe(invite);
+
+  await reclaim(c, 'Coral', 'Rook');
+  const d = await open(browser, 'D', restoredInvite);
+  await reclaim(d, 'Purple', 'Vale');
+  await expectTurn([c, d], 1);
+  expect(await stateHash(c)).toBe(savedHash);
+  await expect(c.locator('#phaseShare')).toBeHidden();
+  await playActions(c, d, 1, 'H', 'H');
+  await expectPosition(c, 'C', '2,1');
+  await expect(a.locator('#turnInfo')).toHaveText('turn 1');
+  await expect(a.locator('#phaseShare')).toBeVisible();
 });

@@ -1,10 +1,14 @@
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 
 import { COLORS } from './engine/index.js';
 import type { Action, ActionOffer, BoardPreviewData, Color, TurnEvent, Vec, ViewBody } from './engine/index.js';
-import { describe, motionBetween, relativeDirection } from './scene.js';
+import { describe, direction, motionBetween } from './scene.js';
 import type { NamedView, Scene, SceneFront, Stack } from './scene.js';
+
+export function Swatch({ color }: { color: Color }) {
+  return <i class="sw" style={{ background: COLORS[color].hex }} />;
+}
 
 const MOTION_MS = 1200;
 
@@ -22,7 +26,7 @@ function reset(el: HTMLElement): void {
   delete el.dataset.keyMotion;
 }
 
-// Re-arm transitions synchronously; the same input may commit new positions before the next frame.
+// The same input can move bodies again before the next frame.
 function settle(layer: HTMLElement): void {
   layer.classList.add('snap');
   void layer.offsetHeight;
@@ -36,8 +40,7 @@ type GhostKeeper = {
   sweep(layer: HTMLElement): void;
 };
 
-// Preact unmounts a merging leg before the layout effect. Revive it for the animation,
-// then sweep it before reading the next commit because Preact no longer owns it.
+// Preact unmounts merging legs before the layout effect, so we animate their detached nodes.
 function ghostKeeper(): GhostKeeper {
   // remember runs before revive, so retain the previous commit too.
   let before = new Map<string, HTMLElement>();
@@ -47,7 +50,6 @@ function ghostKeeper(): GhostKeeper {
     remember(byKey) { before = now; now = byKey; },
     revive(layer, key, from, to) {
       const el = before.get(key);
-      // Still connected means the key was never unmounted, so a stale map is harmless.
       if (!el || el.isConnected) return;
       el.classList.add('ghost');
       el.setAttribute('aria-hidden', 'true');
@@ -98,9 +100,8 @@ function useMotions(
       const k = el.dataset.key;
       if (k) byKey.set(k, el);
     }
-    // Ahead of every early return: a held map that skipped a commit would revive the wrong node.
+    // Skipping a commit would revive stale nodes.
     keeper.remember(byKey);
-    // Set delays before paint so they apply to this commit's transitions.
     const stage = (on: boolean): void => {
       for (const el of slots) reset(el);
       layer.classList.toggle('staged', on);
@@ -115,7 +116,7 @@ function useMotions(
       until.current = 0;
       keeper.sweep(layer!);
       for (const el of layer!.querySelectorAll<HTMLElement>('.tokslot')) reset(el);
-      // Dropping the attribute ends the keyframes; the slide is a transition and needs a nudge.
+      // Removing motion attributes stops keyframes but leaves slide transitions running.
       settle(layer!);
       detach();
     }
@@ -137,10 +138,9 @@ function useMotions(
     }
 
     const motions = motionBetween(before, scene, resolved);
-    // Committing an action rebuilds the scene without moving bodies; preserve any running animation.
+    // Committing an action can redraw the same positions mid-animation.
     const left = until.current - performance.now();
     if (!motions.length && left > 0) return arm(left);
-    // Checkpoint updates can change targets without changing the resolved scene.
     if (!motions.length && !turnChanged && scene.focusT === before.focusT) return;
 
     stage(resolved.length > 0);
@@ -183,6 +183,17 @@ type BoardProps = {
 export function Board({ view, scene, turn, events, picked, onPick }: BoardProps) {
   const layer = useRef<HTMLDivElement | null>(null);
   useMotions(layer, scene, turn, events);
+  const previousTurn = useRef(turn);
+  const [stuck, setStuck] = useState<Color[]>([]);
+  useLayoutEffect(() => {
+    const next = previousTurn.current + 1 === turn;
+    previousTurn.current = turn;
+    const colors = next ? events.filter(e => e.kind === 'stuck').map(e => e.color) : [];
+    setStuck(colors);
+    if (!colors.length) return;
+    const timer = window.setTimeout(() => setStuck([]), MOTION_MS);
+    return () => clearTimeout(timer);
+  }, [turn]);
 
   const walls = new Set(view.walls.map((p) => tile(p[0], p[1])));
   const spawnAt = new Map<string, Color>();
@@ -191,7 +202,6 @@ export function Board({ view, scene, turn, events, picked, onPick }: BoardProps)
     if (s) spawnAt.set(tile(s[0], s[1]), c);
   }
   const centerKey = tile(view.center[0], view.center[1]);
-  const nextIndex = view.me.p + 1;
 
   const click = (t: ActionOffer | undefined): (() => void) | undefined => (
     onPick && t && t.reason === null ? () => { onPick(t.action); } : undefined
@@ -208,7 +218,6 @@ export function Board({ view, scene, turn, events, picked, onPick }: BoardProps)
           view={view}
           wall={walls.has(k)}
           target={target}
-          nextIndex={nextIndex}
           picked={picked}
           onClick={click(target)}
           past={scene.trails.get(k)}
@@ -224,9 +233,12 @@ export function Board({ view, scene, turn, events, picked, onPick }: BoardProps)
   return (
     <div id="board" style={`--bw:${view.w};--bh:${view.h};`} class={'board-grid' + (reducedMotion() ? ' noanim' : '')}>
       {cells}
+      {stuck.length > 0 && <span id="stuckNotice" role="status">Stuck!</span>}
       <div class="bodies" ref={layer}>
         {scene.stacks.map((s) => (
-          <Slot key={s.key} view={view} stack={s} onClick={click(scene.targets.get(tile(s.x, s.y)))} />
+          <Slot key={s.key} view={view} stack={s}
+            pulse={!reducedMotion() && stuck.includes(s.color) && s.tokens.some(t => t.live)}
+            onClick={click(scene.targets.get(tile(s.x, s.y)))} />
         ))}
         {scene.fronts.map((f) => <FrontMark key={f.key} front={f} />)}
       </div>
@@ -261,7 +273,6 @@ type CellProps = {
   view: NamedView;
   wall: boolean;
   target: ActionOffer | undefined;
-  nextIndex: number;
   picked: Action | null;
   onClick: (() => void) | undefined;
   past: ViewBody[] | undefined;
@@ -271,8 +282,10 @@ type CellProps = {
   keyHere: boolean;
 };
 
+const ARROWS: Partial<Record<Action, string>> = { W: '↑', A: '←', S: '↓', D: '→' };
+
 function Cell(
-  { view, wall, target, nextIndex, picked, onClick, past, occupied, op, spawn, keyHere }: CellProps
+  { view, wall, target, picked, onClick, past, occupied, op, spawn, keyHere }: CellProps
 ) {
   let style: JSX.CSSProperties = staticTileStyle(wall);
   let title: string | undefined;
@@ -287,7 +300,7 @@ function Cell(
       outlineOffset: on ? '-2px' : '-1.5px',
       ...(on ? {} : { opacity: 0.75 })
     };
-    title = 'move ' + target.action;
+    title = 'Move ' + ARROWS[target.action] + ' · p' + (view.me.p + 1) + ' · t' + target.t;
   } else if (!wall && target) {
     style = { background: 'var(--wall)', opacity: 0.55 };
     title = 'Blocked by ' + target.reason;
@@ -300,22 +313,17 @@ function Cell(
   return (
     <div
       class="cell" style={style} title={title} onClick={onClick}
-      data-spawn={spawn} data-target={open ? target!.action : undefined}
+      data-spawn={spawn} data-act={open ? target!.action : undefined}
     >
-      {open && (
-        <div class="tgt">
-          <span class="tgt-p">{nextIndex}</span>
-          <span class="tgt-t">t{target!.t}</span>
-        </div>
-      )}
-      {keyHere && <i class={'key-mark center' + (occupied ? ' corner' : '')} />}
+      {open && <span class="tgt">{ARROWS[target!.action]}</span>}
+      {keyHere && <i class={'key-mark center' + (occupied || open ? ' corner' : '')} />}
       {dots.length > 0 && (
-        <div class={'trail-cluster' + (occupied ? ' corner' : '')}>
+        <div class={'trail-cluster' + (occupied || open ? ' corner' : '')}>
           {dots.map((b) => (
             <div
               key={b.color + ':' + b.p}
               class="trail"
-              data-direction={relativeDirection(view, b)}
+              data-direction={direction(b)}
               style={{ '--body-color': COLORS[b.color].hex, opacity: op.get(b.t) }}
               title={describe(view, b)}
               aria-label={describe(view, b)}
@@ -328,7 +336,7 @@ function Cell(
 }
 
 function Slot(
-  { view, stack, onClick }: { view: NamedView; stack: Stack; onClick: (() => void) | undefined }
+  { view, stack, pulse, onClick }: { view: NamedView; stack: Stack; pulse: boolean; onClick: (() => void) | undefined }
 ) {
   const sides = new Map<string, number>();
   for (const t of stack.tokens) for (const held of t.keySides) {
@@ -338,7 +346,7 @@ function Slot(
 
   return (
     <div
-      class="tokslot" data-key={stack.key} data-tile={tile(stack.x, stack.y)}
+      class={pulse ? 'tokslot stuck-pulse' : 'tokslot'} data-key={stack.key} data-tile={tile(stack.x, stack.y)}
       style={{ left: at(stack.x), top: down(stack.y) }}
       onClick={onClick}
     >
@@ -361,15 +369,14 @@ function Token({ view, stack }: { view: NamedView; stack: Stack }) {
   const c = COLORS[first.color];
   const many = sorted.length > 1;
   const description = sorted.map((b) => describe(view, b)).join('\n');
-  const relative = new Set(sorted.map((b) => relativeDirection(view, b)));
-  const direction = relative.size > 1 ? 'mixed' : relative.values().next().value ?? 'matching';
+  const fill = sorted.some(b => b.dir !== first.dir) ? 'mixed' : direction(first);
   const indices = sorted.length > 2
     ? sorted[0]!.p + ' … ' + sorted[sorted.length - 1]!.p
     : sorted.map((b) => b.p).join('·');
   return (
     <div
       class={'tok ' + (many ? 'tok-many' : 'tok-single')}
-      data-direction={direction}
+      data-direction={fill}
       style={{ '--body-color': c.hex, '--body-ink': c.ink }}
       title={description}
       aria-label={description}

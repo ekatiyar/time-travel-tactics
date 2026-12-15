@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Setup and joining · Time Travel Tactics</title>
+<link rel="stylesheet" href="shared/theme.css">
+<style>
+:root {
+  --surface:var(--panel); --on:var(--bg); --inset:var(--tile);
+  --board:var(--bg); --grid:var(--line);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 0; color: var(--ink); background: var(--bg); font: 15px/1.45 system-ui, sans-serif; }
+button, select, input { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+button, select, input, summary { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button { background: var(--surface); border: 1px solid var(--line); min-height: 42px; border-radius: 7px; padding: 8px 13px; font-weight: 640; }
+button:hover, summary:hover { border-color: var(--muted); background: var(--inset); }
+button:disabled { cursor: default; opacity: .56; }
+button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); color: var(--accent); }
+.primary { background: var(--ink); color: var(--on); border-color: var(--ink); }
+.primary:hover { background: var(--ink); border-color: var(--ink); filter: brightness(.93); }
+select, input { max-width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-height: 42px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(36px, 5.5vw, 64px); line-height: 1; letter-spacing: -.064em; font-weight: 710; margin-bottom: 12px; }
+h2 { font-size: 16px; line-height: 1.3; }
+small, .hint, .subtitle { color: var(--muted); }
+small, .hint, .legend { font-size: 13px; }
+.mono { font: 13px/1.4 ui-monospace, monospace; }
+.wrap { width: min(100% - 48px, 1120px); margin-inline: auto; }
+.mast { border-bottom: 1px solid var(--line); }
+.mast .wrap { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { font-size: 15px; letter-spacing: -.025em; font-weight: 760; display: flex; align-items: center; gap: 10px; }
+.brand-mark { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 7px; background: var(--accent); color: var(--on); font-size: 21px; line-height: 1; }
+.theme { min-height: 38px; padding: 5px 12px; }
+main { padding-block: 38px 50px; }
+.heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 25px; }
+.subtitle { max-width: 55ch; }
+.demo { display: grid; gap: 4px; min-width: 166px; color: var(--muted); font-size: 13px; font-weight: 640; }
+.demo select { color: var(--ink); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 18px; align-items: start; }
+.card { grid-template-columns:minmax(0,1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 24px; min-width: 0; }
+.form { display: grid; gap: 17px; }
+.field { display: grid; gap: 8px; min-width: 0; }
+.choices { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 7px; }
+.modes button { text-align: start; min-height: 72px; }
+.choices small { display: block; margin-top: 3px; font-weight: 450; }
+.choices .mono { display: block; margin-top: 2px; }
+.inline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.action-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.action-row > button { flex: 1 1 auto; }
+details { border-top: 1px solid var(--line); }
+summary { cursor: pointer; border: 1px solid transparent; border-radius: 6px; padding: 8px 5px; font-size: 13px; font-weight: 650; }
+.settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding-top: 6px; }
+.settings label { grid-template-columns:minmax(0,1fr); display: grid; gap: 4px; font-size: 13px; }
+.preview { display: grid; gap: 16px; }
+.board-stage { grid-template-columns:minmax(0,1fr); width:100%; background: var(--board); border: 1px solid var(--line); border-radius: 7px; display: grid; place-items: center; min-height: 282px; aspect-ratio: 1.46; padding: 18px; }
+canvas { display: block; width: 100%; height: 100%; min-height: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 18px; color: var(--muted); }
+.legend span, .seat-id { display: flex; align-items: center; gap: 6px; }
+.dot, .swatch { width: 11px; height: 11px; border-radius: 50%; background: var(--mark); display: inline-block; flex: 0 0 auto; }
+.swatch { border-radius: 2px; background: var(--wall); }
+.key { transform: rotate(45deg); background: var(--ink); width: 8px; height: 8px; margin-inline: 2px; }
+.seed-row button { overflow-wrap:anywhere; padding-inline:4px; font-family: ui-monospace, monospace; font-size: 13px; }
+.seed-row button:last-child { font-family: inherit; }
+.label { color: var(--muted); font-size: 13px; font-weight: 650; }
+.seats { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.seats li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-height: 50px; }
+.seats li[data-selected] { border-color: var(--accent); background: var(--selected); }
+.seats li button { min-height: 34px; padding: 4px 9px; font-size: 13px; }
+.seat-id .dot { margin-right: 3px; }
+.seat-id small { overflow-wrap: anywhere; }
+.notice { background: var(--inset); border-radius: 6px; padding: 10px 12px; color: var(--muted); }
+.share { overflow-wrap: anywhere; background: var(--inset); border-radius: 6px; padding: 9px 10px; }
+.status { font-size: 13px; color: var(--accent); font-weight: 630; }
+footer { margin-top: 16px; color: var(--muted); }
+footer details { border: 0; }
+footer[hidden], [hidden] { display: none; }
+@media (max-width: 760px) {
+  .wrap { width: min(100% - 28px, 540px); }
+  main { padding-block: 23px 30px; }
+  .heading { align-items: start; flex-direction: column; gap: 13px; margin-bottom: 13px; }
+  .demo { display: flex; flex-wrap:wrap; align-items: center; gap: 8px; }
+  .layout { grid-template-columns: 1fr; gap: 11px; }
+  .card { padding: 16px; }
+  .board-stage { width:100%; min-height: 0; grid-template-columns:minmax(0,1fr); aspect-ratio: 1.6; padding: 11px; }
+}
+@media (max-width: 360px) {
+  .card { padding: 12px; }
+  .choices button { padding-inline: 5px; font-size: 13px; }
+}
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">↔</span>Time Travel Tactics</div>
+  <button type="button" class="theme" id="theme"></button>
+</div></header>
+<main class="wrap">
+  <div class="heading">
+    <div><h1 id="heading"></h1><p class="subtitle" id="subtitle"></p></div>
+    <label class="demo">Demo scenario
+      <select id="scenario">
+        <option value="host">Create a match</option>
+        <option value="guest">Open an invitation</option>
+        <option value="slow">Trouble joining</option>
+        <option value="reconnect">Rejoin a live match</option>
+        <option value="saved">Open a saved game</option>
+      </select>
+    </label>
+  </div>
+  <div class="layout">
+    <section class="card form" id="form" aria-label="Match controls"></section>
+    <section class="card preview" id="preview" aria-labelledby="preview-title">
+      <div class="inline"><h2 id="preview-title">Board preview</h2><span class="mono" id="dimensions"></span></div>
+      <div class="board-stage"><canvas role="img" id="board" aria-label="Board, walls, and spawn positions"></canvas></div>
+      <div class="legend" id="legend"></div>
+      <div class="field" id="seeds"><span class="label">Board seed</span><div class="choices seed-row" id="seed-row" role="group" aria-label="Board seed"></div></div>
+    </section>
+  </div>
+  <footer id="details">
+    <details><summary>Connection details</summary><p class="hint" id="connection"></p></details>
+  </footer>
+  <p id="announcement" class="sr-only" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
+</main>
+<script src="shared/fixture.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const colours = ['Coral', 'Purple', 'Teal', 'Amber'];
+const names = ['Rook', 'Mira', 'Ash', 'Juno'];
+const presets = [['Small', 9, 7], ['Standard', 16, 9], ['Large', 24, 13]];
+const demoInvite = 'tactics.example/#join=demo-room';
+const defaultSetup = () => ({ mode: 'Bootstrap', w: 16, h: 9, count: 2, density: 11, seedIndex: 0, seeds: ['demo', 'elm7', 'hare8'] });
+let setup = defaultSetup();
+let view, seats, local, selected, typed, message, isHost, completed;
+const canvas = $('board');
+let walls = [], spawns = [];
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+const darkTheme = () => (document.documentElement.dataset.theme || (systemTheme.matches ? 'dark' : 'light')) === 'dark';
+function themeLabel() { $('theme').textContent = darkTheme() ? 'Light theme' : 'Dark theme'; }
+$('theme').onclick = () => {
+  document.documentElement.dataset.theme = darkTheme() ? 'light' : 'dark';
+  themeLabel();
+  draw();
+};
+systemTheme.addEventListener('change', () => { themeLabel(); draw(); });
+document.documentElement.dataset.theme = darkTheme() ? 'dark' : 'light';
+themeLabel();
+
+function switchScenario(next) {
+  setup = defaultSetup();
+  local = null;
+  selected = 1;
+  typed = '';
+  message = '';
+  isHost = false;
+  completed = 0;
+  if (next === 'guest') setup.count = 3;
+  seats = Array.from({ length: setup.count }, () => null);
+  if (next === 'host') view = 'setup';
+  if (next === 'slow') view = 'slow';
+  if (next === 'guest' || next === 'reconnect') {
+    seats[0] = { name: names[0], ready: true };
+    view = 'lobby';
+  }
+  if (next === 'reconnect') {
+    completed = FIX.turn;
+    setup.count = FIX.roster.length;
+    seats.push({ name: names[2], ready: true }, { name: names[3], ready: true });
+    typed = names[1];
+  }
+  if (next === 'saved') {
+    completed = FIX.turn;
+    setup.count = FIX.roster.length;
+    view = 'saved';
+  }
+  $('scenario').value = next;
+  render();
+}
+function mark(i) { return '<i class="dot" style="--mark:var(--' + colours[i].toLowerCase() + ')" aria-hidden="true"></i>'; }
+function button(label, action, value = '', pressed) {
+  return '<button type="button" data-action="' + action + '" data-value="' + value + '"' +
+    (pressed === undefined ? '' : ' aria-pressed="' + pressed + '"') + '>' + label + '</button>';
+}
+function primary(label, action, disabled = false) {
+  return '<button type="button" class="primary" data-action="' + action + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+}
+function escape(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML.replaceAll('"', '&quot;');
+}
+function setupForm(advanced) {
+  return '<div class="field"><h2>Game mode</h2><div class="choices modes" role="group" aria-label="Game mode">' +
+    ['Bootstrap', 'Sandbox'].map((mode, i) => button(mode + '<small>' + ['Bring the key home.', 'Practice movement and inversion.'][i] + '</small>', 'mode', mode, setup.mode === mode)).join('') +
+    '</div></div><div class="field"><h2>Board size</h2><div class="choices" role="group" aria-label="Board size">' +
+    presets.map(([label, w, h], i) => button(label + '<small>' + w + ' × ' + h + '</small>', 'size', i, setup.w === w && setup.h === h)).join('') +
+    '</div></div><div class="field"><h2>Players</h2><div class="choices" role="group" aria-label="Player count">' +
+    [2, 3, 4].map(count => button(count + ' players', 'count', count, setup.count === count)).join('') + '</div></div>' +
+    '<details' + (advanced ? ' open' : '') + '><summary>Advanced</summary><div class="settings">' +
+    '<label>Width<input type="number" min="5" max="64" value="' + setup.w + '" data-setting="w"></label>' +
+    '<label>Height<input type="number" min="5" max="64" value="' + setup.h + '" data-setting="h"></label>' +
+    '<label>Walls (%)<input type="number" min="0" max="45" value="' + setup.density + '" data-setting="density"></label>' +
+    '<label>Seed<input type="text" maxlength="24" value="' + escape(setup.seeds[setup.seedIndex]) + '" data-setting="seed"></label>' +
+    '</div></details>' + primary('Create match', 'create', !validBoard());
+}
+function lobbyForm() {
+  const readyCount = seats.filter(seat => seat?.ready).length;
+  const rows = seats.map((seat, i) => {
+    const own = i === local;
+    const info = seat ? escape(seat.name) + (own ? ' · You' : '') : completed ? names[i] + ' · Open' : 'Open';
+    const action = seat ? ('<span class="status">' + (completed ? 'Connected' : seat.ready ? 'Ready' : 'Setting up') + '</span>')
+      : button(selected === i ? 'Selected' : 'Choose', 'choose', i, selected === i);
+    const remove = isHost && seat && !own && !completed ? button('Remove', 'remove', i) : '';
+    return '<li' + (selected === i ? ' data-selected' : '') + '><div class="seat-id">' + mark(i) +
+      '<div><strong>' + colours[i] + '</strong><br><small>' + info + '</small></div></div><div class="action-row">' + action + remove + '</div></li>';
+  });
+  const nameField = completed || selected === null ? '' : '<label class="field"><span class="label">Your name</span><input id="player-name" maxlength="12" value="' +
+    escape(typed) + '" pattern="[A-Za-z0-9_-]{1,12}" autocomplete="off" placeholder="' + (completed ? names[selected] : colours[selected]) + '"></label>';
+  const readyLabel = completed ? 'Rejoin as ' + colours[selected] : seats[local]?.ready ? 'Cancel ready' : 'Ready';
+  const anotherSeat = seats.some((seat, i) => i !== local && !seat?.ready);
+  return '<div class="inline"><h2>Players</h2><span class="mono">' + readyCount + ' of ' + seats.length + (completed ? ' connected' : ' ready') + '</span></div>' +
+    '<ul class="seats">' + rows.join('') + '</ul>' + nameField +
+    (message ? '<p class="notice">' + message + '</p>' : '') +
+    '<div class="action-row">' + (selected === null || (completed && isHost) ? '' : primary(readyLabel, 'ready', typed.length > 0 && !validName())) +
+    button('Copy invite link', 'copy-invite') + '</div>' +
+    (isHost ? '<div class="share mono">' + demoInvite + '</div>' : '') +
+    (anotherSeat && (isHost || local !== null) ? button(completed ? 'Simulate friend joining' : 'Simulate friend ready', 'friend') : '') +
+    (isHost && !completed ? button('Reset lobby', 'reset') : '');
+}
+function formContent(advanced) {
+  if (view === 'setup') return setupForm(advanced);
+  if (view === 'lobby') return lobbyForm();
+  if (view === 'saved') return '<h2>17 completed turns</h2><div class="hint">Bootstrap · 16 × 9 · Seed demo</div><ul class="seats">' +
+    colours.map((colour, i) => '<li><div class="seat-id">' + mark(i) + '<strong>' + names[i] +
+    '</strong></div><span class="hint">' + colour + '</span></li>').join('') + '</ul><div class="action-row">' +
+    primary('Resume game', 'resume') + button('New match', 'new') + '</div>';
+  if (view === 'slow' || view === 'retry') return '<h2>' + (view === 'slow' ? 'Waiting for the host' : 'Searching again') + '</h2>' +
+    '<p class="notice">' + (view === 'slow' ? 'Still looking after 20 seconds. Check that your friend has the room open and sent you its invitation.' : 'The demo is looking for the host again.') +
+    '</p><div class="action-row">' + (view === 'slow' ? primary('Retry', 'retry') : primary('Simulate host found', 'found')) +
+    button('New match', 'new') + '</div>';
+  return '<h2>' + (completed ? 'Players reconnected' : 'Everyone is ready') + '</h2><p class="notice">' +
+    (completed ? 'The match can continue at turn ' + (completed + 1) + '.' : 'Play starts automatically when every seat is ready.') +
+    '</p><div class="action-row">' + button('Copy invite link', 'copy-invite') +
+    (completed ? button('Copy resume link', 'copy-save') : '') + button('New match', 'new') + '</div>' +
+    (message ? '<span class="status">' + message + '</span>' : '');
+}
+function render(keepName = false) {
+  const priorName = keepName && $('player-name');
+  const nameCaret = priorName && priorName.selectionStart;
+  const advanced = $('form').querySelector('details')?.open;
+  const labels = {
+    setup: ['Create a match', 'Choose a board, then invite your friends.'],
+    lobby: [completed && !isHost ? 'Rejoin the match' : 'Match lobby', completed && !isHost
+      ? 'Claim your colour to keep your name and completed turns.'
+      : isHost ? completed ? 'Share the invitation so your friends can reclaim their colours.' : 'Share the invitation and get everyone ready.' : 'Edit your name or press Ready to claim a colour.'],
+    slow: ['Joining the match', 'This invitation is taking longer than usual.'],
+    retry: ['Joining the match', 'Looking for the host of this room.'],
+    saved: ['Resume a game', 'Start a fresh room from this saved position.'],
+    started: [completed ? 'Match resumed' : 'Match started', 'The setup preview ends here.']
+  };
+  [$('heading').textContent, $('subtitle').textContent] = labels[view];
+  $('form').innerHTML = formContent(advanced);
+  if (priorName && $('player-name')) {
+    $('player-name').focus();
+    $('player-name').setSelectionRange(nameCaret, nameCaret);
+  }
+  $('preview').hidden = view === 'slow' || view === 'retry';
+  $('seeds').hidden = view !== 'setup';
+  $('details').hidden = ['saved', 'started'].includes(view);
+  $('connection').textContent = view === 'slow' || view === 'retry'
+    ? 'Host not found. A full match would offer copy and download controls for the diagnostic report.'
+    : view === 'setup' ? 'The room opens after you create the match.' : 'Connected to the demo room.';
+  $('announcement').textContent = message || labels[view][0];
+  renderBoard();
+}
+function validBoard() {
+  return [setup.w, setup.h].every(n => Number.isInteger(n) && n >= 5 && n <= 64) &&
+    Number.isInteger(setup.density) && setup.density >= 0 && setup.density <= 45 && setup.seeds[setup.seedIndex].trim().length > 0;
+}
+function makeBoard() {
+  const { w, h, count, density, seeds, seedIndex } = setup;
+  const seed = seeds[seedIndex].trim();
+  const [cx, cy] = [Math.floor(w / 2), Math.floor(h / 2)];
+  spawns = [[1, 1], [w - 2, h - 2], [w - 2, 1], [1, h - 2]].slice(0, count);
+  if (w === FIX.w && h === FIX.h && seed === FIX.seed && density === 11) return FIX.walls;
+  const open = new Set();
+  for (const [x, y] of spawns) {
+    for (let i = Math.min(x, cx); i <= Math.max(x, cx); i++) open.add(i + y * w);
+    for (let j = Math.min(y, cy); j <= Math.max(y, cy); j++) open.add(cx + j * w);
+  }
+  let random = 2166136261;
+  Array.from(seed).forEach(char => { random = Math.imul(random ^ char.charCodeAt(0), 16777619); });
+  const candidates = Array.from({ length: w * h }, (_, i) => i).filter(i => !open.has(i));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+    const j = random % (i + 1);
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  return candidates.slice(0, Math.floor(w * h * density / 100)).map(i => [i % w, Math.floor(i / w)]);
+}
+function renderBoard() {
+  const valid = validBoard();
+  const { w, h, mode, seeds, seedIndex } = setup;
+  walls = valid ? makeBoard() : [];
+  $('dimensions').textContent = valid ? w + ' × ' + h + ' · ' + walls.length + ' walls' : '';
+  $('legend').innerHTML = valid
+    ? spawns.map((_, i) => '<span>' + mark(i) + colours[i] + ' spawn</span>').join('') +
+      (mode === 'Bootstrap' ? '<span><i class="swatch key" aria-hidden="true"></i>Key</span>' : '')
+    : 'Enter valid settings to preview the board.';
+  if (view === 'setup') $('seed-row').innerHTML = seeds.map((seed, i) =>
+    button(escape(seed || 'Empty'), 'seed', i, seedIndex === i)).join('') + button('Reroll', 'reroll');
+  draw();
+}
+function draw() {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const scale = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  if (!validBoard()) return;
+  const style = getComputedStyle(canvas);
+  const color = name => style.getPropertyValue('--' + name).trim();
+  const { w, h, mode } = setup;
+  const tile = Math.min((width - 27) / w, (height - 31) / h);
+  const left = (width - w * tile) / 2, top = (height - h * tile) / 2 + 5;
+  const blocks = new Set(walls.map(([x, y]) => x + ',' + y));
+  ctx.fillStyle = color('grid');
+  ctx.fillRect(left - 1, top - 1, w * tile + 2, h * tile + 2);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const wall = blocks.has(x + ',' + y);
+      ctx.fillStyle = wall ? color('wall') : color((x + y) % 2 ? 'tile' : 'board');
+      ctx.fillRect(left + x * tile + .5, top + y * tile + .5, tile - 1, tile - 1);
+      if (wall && tile >= 14) {
+        ctx.strokeStyle = color('tile');
+        ctx.globalAlpha = .32;
+        ctx.beginPath();
+        ctx.moveTo(left + (x + .2) * tile, top + (y + .78) * tile);
+        ctx.lineTo(left + (x + .78) * tile, top + (y + .2) * tile);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  if (tile >= 15) {
+    ctx.fillStyle = color('muted');
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let x = 0; x < w; x++) ctx.fillText(x + 1, left + (x + .5) * tile, top - 9);
+    for (let y = 0; y < h; y++) ctx.fillText(y + 1, left - 10, top + (y + .5) * tile);
+  }
+  spawns.forEach(([x, y], i) => {
+    const sx = left + (x + .5) * tile, sy = top + (y + .5) * tile;
+    const hue = color(colours[i].toLowerCase());
+    ctx.strokeStyle = hue;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(sx - tile * .37, sy - tile * .37, tile * .74, tile * .74);
+    ctx.setLineDash([]);
+    ctx.fillStyle = hue;
+    ctx.beginPath();
+    ctx.arc(sx, sy, tile * .21, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  if (mode === 'Bootstrap') {
+    ctx.save();
+    ctx.translate(left + (Math.floor(w / 2) + .5) * tile, top + (Math.floor(h / 2) + .5) * tile);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = color('ink');
+    ctx.fillRect(-tile * .13, -tile * .13, tile * .26, tile * .26);
+    ctx.restore();
+  }
+}
+function validName() { return /^[A-Za-z0-9_-]{1,12}$/.test(typed); }
+function claim() {
+  if (local !== null && selected !== local) seats[local] = null;
+  local = selected;
+  seats[local] = { name: typed || (completed ? names[local] : colours[local]), ready: Boolean(completed) };
+}
+function checkReady() { if (seats.every(seat => seat?.ready)) view = 'started'; }
+function hostLobby(resume) {
+  local = 0;
+  selected = 0;
+  typed = names[0];
+  isHost = true;
+  seats = Array.from({ length: setup.count }, () => null);
+  seats[0] = { name: typed, ready: resume };
+  completed = resume ? FIX.turn : 0;
+  view = 'lobby';
+}
+$('scenario').onchange = event => switchScenario(event.target.value);
+$('form').oninput = event => {
+  const { target } = event;
+  if (target.id === 'player-name') {
+    typed = target.value;
+    message = '';
+    if (typed && !validName()) message = 'Use 1–12 letters, digits, hyphens or underscores.';
+    if (validName()) claim();
+    else if (local !== null) seats[local].ready = false;
+    render(true);
+    return;
+  }
+  const key = target.dataset.setting;
+  if (!key) return;
+  if (key === 'seed') setup.seeds[setup.seedIndex] = target.value;
+  else setup[key] = target.valueAsNumber;
+  $('form').querySelector('[data-action="create"]').disabled = !validBoard();
+  $('form').querySelectorAll('[data-action="size"]').forEach(button => {
+    const [, w, h] = presets[+button.dataset.value];
+    button.setAttribute('aria-pressed', setup.w === w && setup.h === h);
+  });
+  renderBoard();
+};
+document.querySelector('main').onclick = async event => {
+  const control = event.target.closest('button[data-action]');
+  if (!control) return;
+  const { action, value } = control.dataset;
+  const before = view;
+  message = '';
+  if (action === 'mode') setup.mode = value;
+  if (action === 'size') [, setup.w, setup.h] = presets[+value];
+  if (action === 'count') setup.count = +value;
+  if (action === 'seed') setup.seedIndex = +value;
+  if (action === 'reroll') {
+    setup.seeds = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 7));
+    setup.seedIndex = 0;
+  }
+  if (action === 'create' || action === 'reset' || action === 'resume') hostLobby(action === 'resume');
+  if (action === 'retry') view = 'retry';
+  if (action === 'found' || action === 'new') {
+    switchScenario(action === 'found' ? 'guest' : 'host');
+    return;
+  }
+  if (action === 'choose' && +value !== selected) {
+    selected = +value;
+    if (completed) typed = names[selected];
+    if (local !== null) claim();
+  }
+  if (action === 'ready') {
+    const wasReady = seats[local]?.ready;
+    claim();
+    seats[local].ready = !wasReady;
+    checkReady();
+  }
+  if (action === 'remove') seats[+value] = null;
+  if (action === 'friend') {
+    const index = seats.findIndex((seat, i) => i !== local && !seat?.ready);
+    if (index >= 0) seats[index] = { name: names[index], ready: true };
+    checkReady();
+  }
+  if (action === 'copy-invite' || action === 'copy-save') {
+    const link = action === 'copy-invite' ? demoInvite : 'tactics.example/#resume=demo-save';
+    try {
+      await navigator.clipboard.writeText('https://' + link);
+      message = action === 'copy-invite' ? 'Demo invite copied.' : 'Demo resume link copied.';
+    } catch {
+      message = 'Demo link · ' + link;
+    }
+  }
+  render();
+  if (action === 'seed' && $('form').querySelector('[data-setting="seed"]')) {
+    $('form').querySelector('[data-setting="seed"]').value = setup.seeds[setup.seedIndex];
+  }
+  if (before !== view) {
+    $('heading').tabIndex = -1;
+    $('heading').focus();
+  } else {
+    const replacement = [...document.querySelectorAll('button[data-action]')].find(button =>
+      button.dataset.action === action && button.dataset.value === value);
+    replacement?.focus();
+  }
+};
+new ResizeObserver(draw).observe(canvas);
+switchScenario('host');
+</script>
+<script src="shared/nav.js"></script>
+</body>
+</html>

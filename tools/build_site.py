@@ -90,6 +90,8 @@ def missing_refs(tree: pathlib.Path, entry: str) -> list[str]:
             if rel is None:
                 continue
             target = (current.parent / rel).resolve()
+            if target.is_dir():
+                target = (target / "index.html").resolve()
             try:
                 target.relative_to(tree)
             except ValueError:
@@ -155,9 +157,11 @@ def main() -> int:
         print(f"root build failed:\n{error}")
         return 1
     clean_build_inputs(out)
-    unresolved = missing_refs(out, DEFAULT_ENTRY)
+    if (out / "play/src").is_dir():
+        shutil.rmtree(out / "play/src")
+    unresolved = missing_refs(out, "index.html")
     if unresolved:
-        print(f"root entry {DEFAULT_ENTRY} is missing: {', '.join(unresolved)}")
+        print(f"root site is missing: {', '.join(unresolved)}")
         return 1
 
     root_date = git("log", "-1", "--format=%cs", args.root_ref)

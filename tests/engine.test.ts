@@ -1,59 +1,32 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ACTIONS, Match, Wire, metaTurn, spawnFor } from '../play/src/engine/index.js';
-import type { Config, ConfigInput, TurnEvent, View, ViewBody } from '../play/src/engine/index.js';
-
-type MatchInstance = ReturnType<typeof Match.fromConfig>;
+import { ACTIONS, Match, ORDER, Wire, spawnFor } from '../play/src/engine/index.js';
+import type { Action, Color, Config, ConfigInput, TurnEvent, ViewBody } from '../play/src/engine/index.js';
+import { eventsOn, script, step } from './helpers/match.js';
 
 function cfg(over: Partial<ConfigInput> = {}): ConfigInput {
   return { mode: 'sandbox', w: 16, h: 9, wallPct: 0, seed: 'test', roster: ['C', 'P'], ...over };
 }
 
-function match(over: Partial<ConfigInput> = {}): MatchInstance {
+function match(over: Partial<ConfigInput> = {}): Match {
   return Match.fromConfig(cfg(over));
 }
 
-function view(m: MatchInstance, color: string): View {
-  return m.view(color);
-}
-
-function play(m: MatchInstance, actions: Record<string, string>): void {
-  const turn = m.currentTurn();
-  const hash = m.stateHash();
-  for (const [color, action] of Object.entries(actions)) {
-    const r = m.submit({ turn, color, action, hash });
-    assert.ok(r.ok, `submit ${color} ${action} on turn ${turn}: ${r.error}`);
-  }
-  assert.equal(m.currentTurn(), turn + 1, 'a turn resolves once every colour has submitted');
-}
-
-function at(m: MatchInstance, color: string): [number, number] {
-  const me = view(m, color).me;
+function at(m: Match, color: string): [number, number] {
+  const me = m.view(color).me;
   return [me.x, me.y];
 }
 
-function bodiesAt(m: MatchInstance, color: string, t: number): ViewBody[] {
-  return view(m, color).bodies.filter((b) => b.color === color && b.t === t);
+function bodiesAt(m: Match, color: string, t: number): ViewBody[] {
+  return m.view(color).bodies.filter((b) => b.color === color && b.t === t);
 }
 
-function eventsOn(m: MatchInstance, color: string, turn: number): TurnEvent[] {
-  return view(m, color).events.filter((e) => e.turn === turn);
-}
-
-function legalNow(m: MatchInstance, color: string): Record<string, string | null> {
-  return m.legalActions(color);
-}
-
-function freeActions(m: MatchInstance, color: string): string[] {
-  const legal = legalNow(m, color);
-  const free = Object.keys(legal).filter((a) => legal[a] === null);
+function freeActions(m: Match, color: Color): Action[] {
+  const legal = m.legalActions(color);
+  const free = ACTIONS.filter((a) => legal[a] === null);
   assert.ok(free.length, `${color} has no legal action`);
   return free;
-}
-
-function errorText(r: object): string {
-  return 'error' in r && typeof r.error === 'string' ? r.error : '';
 }
 
 const DELTAS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -70,10 +43,10 @@ function mulberry32(a: number): () => number {
 describe('clocks', () => {
   it('advances world turn and personal index together while moving forward', () => {
     const m = match();
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
 
-    const me = view(m, 'C').me;
+    const me = m.view('C').me;
     assert.equal(me.t, 2, 'world turn');
     assert.equal(me.p, 2, 'personal index');
     assert.equal(me.dir, 1, 'direction');
@@ -83,12 +56,12 @@ describe('clocks', () => {
 
   it('keeps incrementing the personal index while moving backward', () => {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'I', P: 'A' });
-    play(m, { C: 'S', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
+    step(m, { C: 'S', P: 'A' });
 
-    const me = view(m, 'C').me;
+    const me = m.view('C').me;
     assert.equal(me.p, 4, 'personal index');
     assert.equal(me.t, 1, 'world turn');
     assert.equal(me.dir, -1);
@@ -112,10 +85,10 @@ describe('clocks', () => {
 describe('inversion', () => {
   it('records the direction of the initial and forward bodies when they are placed', () => {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
 
     assert.deepEqual(
-      view(m, 'C').bodies
+      m.view('C').bodies
         .sort((a, b) => a.color.localeCompare(b.color) || a.p - b.p)
         .map((b) => [b.color, b.p, b.dir]),
       [['C', 0, 1], ['C', 1, 1], ['P', 0, 1], ['P', 1, 1]],
@@ -124,17 +97,17 @@ describe('inversion', () => {
 
   it('flips direction and spends no world turn', () => {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
 
-    const before = view(m, 'C').me;
+    const before = m.view('C').me;
     assert.equal(before.t, 3);
     assert.deepEqual([before.x, before.y], [4, 1]);
 
-    play(m, { C: 'I', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
 
-    const after = view(m, 'C').me;
+    const after = m.view('C').me;
     assert.equal(after.dir, -1, 'direction flipped');
     assert.equal(after.t, 3, 'world turn unchanged, the flip costs no world time');
     assert.deepEqual([after.x, after.y], [4, 1], 'position unchanged');
@@ -152,11 +125,11 @@ describe('inversion', () => {
 
   it('stacks three bodies when done twice, and is a legal stall', () => {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'I', P: 'A' });
-    play(m, { C: 'I', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
 
-    const me = view(m, 'C').me;
+    const me = m.view('C').me;
     assert.equal(me.t, 1, 'world turn never moved');
     assert.equal(me.p, 3);
     assert.equal(me.dir, 1);
@@ -173,22 +146,22 @@ describe('inversion', () => {
 
   it('can never be blocked', () => {
     const m = match({ w: 5, h: 5 });
-    play(m, { C: 'D', P: 'W' });
-    play(m, { C: 'D', P: 'A' });
-    assert.equal(legalNow(m, 'C').I, null, 'coral');
-    assert.equal(legalNow(m, 'P').I, null, 'purple');
+    step(m, { C: 'D', P: 'W' });
+    step(m, { C: 'D', P: 'A' });
+    assert.equal(m.legalActions('C').I, null, 'coral');
+    assert.equal(m.legalActions('P').I, null, 'purple');
   });
 
   it('is the only legal action for a backward player at t0', () => {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'I', P: 'A' });
-    play(m, { C: 'S', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
+    step(m, { C: 'S', P: 'A' });
 
-    const me = view(m, 'C').me;
+    const me = m.view('C').me;
     assert.equal(me.t, 0);
     assert.equal(me.dir, -1);
-    assert.deepEqual(legalNow(m, 'C'), {
+    assert.deepEqual(m.legalActions('C'), {
       W: 'that is before the start of time',
       A: 'that is before the start of time',
       S: 'that is before the start of time',
@@ -200,12 +173,12 @@ describe('inversion', () => {
 });
 
 describe('movement and blocking', () => {
-  it('spends a world turn on a hold but not a step', () => {
+  it('advances both clocks and records a body in place on Hold', () => {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'H', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'H', P: 'A' });
 
-    const me = view(m, 'C').me;
+    const me = m.view('C').me;
     assert.equal(me.t, 2, 'world turn advanced');
     assert.equal(me.p, 2, 'personal index advanced');
     assert.deepEqual([me.x, me.y], [2, 1], 'position unchanged');
@@ -214,9 +187,9 @@ describe('movement and blocking', () => {
 
   it('blocks a move off the board', () => {
     const m = match();
-    play(m, { C: 'A', P: 'A' });
-    play(m, { C: 'W', P: 'A' });
-    const legal = legalNow(m, 'C');
+    step(m, { C: 'A', P: 'A' });
+    step(m, { C: 'W', P: 'A' });
+    const legal = m.legalActions('C');
     assert.equal(legal.W, 'off the board');
     assert.equal(legal.A, 'off the board');
     assert.equal(legal.D, null);
@@ -227,8 +200,8 @@ describe('movement and blocking', () => {
     let found: string | null = null;
     for (let s = 0; s < 80 && found === null; s++) {
       const m = match({ wallPct: 30, seed: `w${s}` });
-      play(m, { C: 'D', P: 'A' });
-      const legal = legalNow(m, 'C');
+      step(m, { C: 'D', P: 'A' });
+      const legal = m.legalActions('C');
       found = legal.D === 'wall' || legal.S === 'wall' ? `w${s}` : null;
     }
     assert.ok(found, 'no seed in 0..79 put a wall next to coral one step off spawn at 30% density');
@@ -236,11 +209,11 @@ describe('movement and blocking', () => {
 
   it('blocks a backward move onto your own earlier instance', () => {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'I', P: 'A' });
-    const legal = legalNow(m, 'C');
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
+    const legal = m.legalActions('C');
     assert.equal(legal.A, 'occupied', 'the tile you came from holds your own instance');
     assert.equal(legal.S, null, 'down is free');
     assert.equal(legal.D, null, 'right is free');
@@ -249,19 +222,20 @@ describe('movement and blocking', () => {
 
   it('blocks a backward hold onto your own earlier instance', () => {
     const m = match();
-    play(m, { C: 'H', P: 'H' });
-    play(m, { C: 'I', P: 'H' });
+    step(m, { C: 'H', P: 'H' });
+    step(m, { C: 'I', P: 'H' });
 
-    assert.equal(legalNow(m, 'C').H, 'occupied', 'holding backward would return to the spawn body');
-    const result = m.submit({ turn: m.currentTurn(), color: 'C', action: 'H', hash: m.stateHash() });
-    assert.deepEqual(result, { ok: false, error: 'illegal: occupied' });
+    assert.equal(m.legalActions('C').H, 'occupied', 'holding backward would return to the spawn body');
+    const result = m.resolveTurn({ C: 'H', P: 'H' });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /occupied/);
   });
 
   it("blocks a backward move onto another colour's recorded body", () => {
     const m = match({ w: 5, h: 5, roster: ['C', 'P', 'T'] });
-    play(m, { C: 'D', P: 'A', T: 'A' });
-    play(m, { C: 'I', P: 'A', T: 'A' });
-    const legal = legalNow(m, 'C');
+    step(m, { C: 'D', P: 'A', T: 'A' });
+    step(m, { C: 'I', P: 'A', T: 'A' });
+    const legal = m.legalActions('C');
     assert.equal(legal.D, 'occupied', "right is where teal's spawn already sits");
     assert.equal(legal.A, 'occupied', "left is coral's own spawn");
     assert.equal(legal.S, null, 'down is free');
@@ -269,69 +243,83 @@ describe('movement and blocking', () => {
 
   it('refuses a hold when that tile is already written to another colour', () => {
     const m = match({ w: 6, h: 5 });
-    play(m, { C: 'D', P: 'W' });
-    play(m, { C: 'D', P: 'W' });
-    play(m, { C: 'D', P: 'S' });
-    play(m, { C: 'I', P: 'H' });
-    const legal = legalNow(m, 'C');
+    step(m, { C: 'D', P: 'W' });
+    step(m, { C: 'D', P: 'W' });
+    step(m, { C: 'D', P: 'S' });
+    step(m, { C: 'I', P: 'H' });
+    const legal = m.legalActions('C');
     assert.equal(legal.H, 'occupied', 'holding would walk back onto purple');
     assert.equal(legal.I, null, 'inverting is still available, as it always is');
     assert.equal(legal.S, null, 'down is free');
   });
 
-  it('has no pass action: X is gone from the alphabet', () => {
+  it('rejects unknown actions in turns and saves', () => {
     const m = match({ w: 8, h: 5, seed: 'nox' });
     const alphabet: readonly string[] = ACTIONS;
-    assert.ok(!alphabet.includes('X'), 'X is still in the alphabet');
-    assert.equal(legalNow(m, 'C').X, undefined, 'X is still offered');
-    assert.ok(!Wire.decodeAction('0C:X#a3f2').ok, 'X still decodes');
-    assert.ok(!Match.fromExport('X1:M2:sandbox:8x5:0:nox:CP|CXPA').ok, 'X still imports');
+    assert.ok(!alphabet.includes('X'), 'the action alphabet excludes X');
+    assert.ok(!Object.hasOwn(m.legalActions('C'), 'X'), 'legal actions exclude X');
+    assert.ok(!Match.fromExport('X1:M2:sandbox:8x5:0:nox:CP|CXPA').ok);
 
-    const r = m.submit({ turn: 0, color: 'C', action: 'X', hash: m.stateHash() });
-    assert.equal(r.ok, false);
-    assert.equal(r.error, '"X" is not an action');
+    assert.equal(m.resolveTurn({ C: 'X' as Action, P: 'H' }).ok, false);
   });
 });
 
 describe('priority and contests', () => {
+  it('keeps a bounced mover stuck when its own body occupies the fallback tile', () => {
+    const m = match({ w: 5, h: 5, seed: 'abc' });
+    script(m, { C: 'HHI', P: 'WAI' });
+    const before = m.view('C');
+
+    step(m, { C: 'D', P: 'W' });
+
+    const after = m.view('C');
+    assert.deepEqual(after.me, { ...before.me, stuck: true });
+    assert.deepEqual(after.bodies.filter((body) => body.color === 'C'),
+      before.bodies.filter((body) => body.color === 'C'));
+    assert.deepEqual(eventsOn(m, 'C', 3).find((event) => event.color === 'C'), {
+      turn: 3, color: 'C', kind: 'stuck', t: before.me.t, x: before.me.x, y: before.me.y,
+      by: null, dir: before.me.dir,
+    });
+  });
+
   it('derives a deterministic order from the seed, varying by turn and by seed', () => {
     const a = match({ roster: ['C', 'P', 'T', 'A'], seed: 'prio' });
     const b = match({ roster: ['C', 'P', 'T', 'A'], seed: 'prio' });
     for (let i = 0; i < 5; i++) {
-      assert.deepEqual(view(a, 'C').priority, view(b, 'C').priority, `turn ${i}`);
-      play(a, { C: 'D', P: 'A', T: 'A', A: 'D' });
-      play(b, { C: 'D', P: 'A', T: 'A', A: 'D' });
+      assert.deepEqual(a.view('C').priority, b.view('C').priority, `turn ${i}`);
+      step(a, { C: 'D', P: 'A', T: 'A', A: 'D' });
+      step(b, { C: 'D', P: 'A', T: 'A', A: 'D' });
     }
 
     const acrossTurns = new Set<string>();
     const m = match({ roster: ['C', 'P', 'T', 'A'], seed: 'prio' });
     for (let i = 0; i < 12; i++) {
-      acrossTurns.add(view(m, 'C').priority.join(''));
-      play(m, { C: 'D', P: 'A', T: 'A', A: 'D' });
+      acrossTurns.add(m.view('C').priority.join(''));
+      step(m, { C: 'D', P: 'A', T: 'A', A: 'D' });
     }
     assert.ok(acrossTurns.size > 1, `order should vary across turns, saw ${[...acrossTurns]}`);
 
     const acrossSeeds = new Set<string>();
     for (const seed of ['s0', 's1', 's2', 's3', 's4', 's5']) {
-      acrossSeeds.add(view(match({ roster: ['C', 'P', 'T', 'A'], seed }), 'C').priority.join(''));
+      acrossSeeds.add(match({ roster: ['C', 'P', 'T', 'A'], seed }).view('C').priority.join(''));
     }
     assert.ok(acrossSeeds.size > 1, 'order should vary across seeds');
   });
 
   it('gives a contested tile to the priority winner and leaves the loser put', () => {
     const m = match({ w: 5, h: 5, seed: 'collide' });
-    play(m, { C: 'D', P: 'W' });
+    step(m, { C: 'D', P: 'W' });
 
-    const prio = view(m, 'C').priority;
+    const prio = m.view('C').priority;
     assert.equal(prio.length, 2);
     const [win, lose] = prio;
     assert.ok(win && lose);
     const stay: Record<string, number[]> = { C: [2, 1], P: [3, 2] };
 
-    play(m, { C: 'D', P: 'W' });
+    step(m, { C: 'D', P: 'W' });
 
-    const w = view(m, win).me;
-    const l = view(m, lose).me;
+    const w = m.view(win).me;
+    const l = m.view(lose).me;
     assert.deepEqual([w.x, w.y], [3, 1], 'winner took the tile');
     assert.deepEqual([l.x, l.y], stay[lose], 'loser did not move');
     assert.equal(w.t, 2, 'winner playhead advanced');
@@ -339,55 +327,52 @@ describe('priority and contests', () => {
     assert.equal(w.p, 2, 'winner index');
     assert.equal(l.p, 2, 'loser index advanced too');
     assert.ok(
-      view(m, lose).events.some((e) => e.color === lose && e.kind === 'blocked'),
+      m.view(lose).events.some((e) => e.color === lose && e.kind === 'blocked'),
       'the loser gets a blocked event',
     );
   });
 
   it('lets a holder keep its square against a higher-priority mover', () => {
-    let m: MatchInstance | null = null;
+    let m: Match | null = null;
     for (let s = 0; s < 200 && !m; s++) {
       const c = match({ w: 5, h: 5, seed: `hold${s}` });
-      play(c, { C: 'H', P: 'W' });
-      play(c, { C: 'H', P: 'W' });
-      play(c, { C: 'H', P: 'A' });
-      if (view(c, 'C').priority[0] === 'P') m = c;
+      step(c, { C: 'H', P: 'W' });
+      step(c, { C: 'H', P: 'W' });
+      step(c, { C: 'H', P: 'A' });
+      if (c.view('C').priority[0] === 'P') m = c;
     }
     assert.ok(m, 'no seed in 0..199 gave purple priority on the contest turn');
 
-    play(m, { C: 'H', P: 'A' });
+    step(m, { C: 'H', P: 'A' });
 
-    const c = view(m, 'C').me;
+    const c = m.view('C').me;
     assert.deepEqual([c.x, c.y], [1, 1], 'coral kept its square');
     assert.equal(c.t, 4, 'and still spent the world turn');
     assert.equal(c.p, 4);
 
-    const p = view(m, 'P').me;
+    const p = m.view('P').me;
     assert.deepEqual([p.x, p.y], [2, 1], 'purple bounced');
     assert.equal(p.t, 4, 'a bounced mover still travels in time');
     assert.equal(p.p, 4);
 
-    const blocked = view(m, 'P').events.filter((e) => e.color === 'P' && e.kind === 'blocked');
+    const blocked = m.view('P').events.filter((e) => e.color === 'P' && e.kind === 'blocked');
     assert.equal(blocked.length, 1, 'purple gets one blocked event');
     assert.equal(blocked[0]?.by, 'C', 'blocked by the holder');
   });
 
   it('lets a lower-priority holder stop a mover returning to explored time', () => {
     const m = match({ w: 5, h: 5, seed: 'hold52', roster: ['C', 'P', 'T', 'A'] });
-    const script = { C: 'HSISSI', P: 'IIAISI', T: 'WDHHHH', A: 'AISIII' };
-    for (let i = 0; i < script.C.length; i++) {
-      play(m, Object.fromEntries(Object.entries(script).map(([color, actions]) => [color, actions[i]!])));
-    }
-    const before = view(m, 'C');
+    script(m, { C: 'HSISSI', P: 'IIAISI', T: 'WDHHHH', A: 'AISIII' });
+    const before = m.view('C');
     assert.deepEqual([before.me.t, before.me.x, before.me.y], [0, 1, 4]);
     assert.ok(before.priority.indexOf('C') < before.priority.indexOf('A'));
     assert.ok(!before.bodies.some((body) => body.t === 1 && body.x === 0 && body.y === 4),
       'Amber will hold a tile with no recorded blocker');
     assert.equal(before.actions.find((offer) => offer.action === 'A')?.reason, null);
 
-    play(m, { C: 'A', P: 'D', T: 'H', A: 'H' });
+    step(m, { C: 'A', P: 'D', T: 'H', A: 'H' });
 
-    const coral = view(m, 'C').me, amber = view(m, 'A').me;
+    const coral = m.view('C').me, amber = m.view('A').me;
     assert.deepEqual([coral.t, coral.p, coral.x, coral.y], [1, 7, 1, 4]);
     assert.deepEqual([amber.t, amber.p, amber.x, amber.y], [1, 7, 0, 4]);
     const blocked = eventsOn(m, 'C', 6).find((event) => event.color === 'C');
@@ -397,16 +382,16 @@ describe('priority and contests', () => {
 
   it('bounces the next player in turn when a mover is bounced', () => {
     const m = match({ w: 5, h: 5, roster: ['C', 'P', 'T'] });
-    play(m, { C: 'H', T: 'A', P: 'W' });
-    play(m, { C: 'H', T: 'H', P: 'W' });
+    step(m, { C: 'H', T: 'A', P: 'W' });
+    step(m, { C: 'H', T: 'H', P: 'W' });
 
     const lineUp: Array<[string, number[]]> = [['C', [1, 1]], ['T', [2, 1]], ['P', [3, 1]]];
     for (const [color, xy] of lineUp) {
-      const me = view(m, color).me;
+      const me = m.view(color).me;
       assert.deepEqual([me.x, me.y, me.t], [...xy, 2], `${color} lines up at t2`);
     }
 
-    play(m, { P: 'H', T: 'D', C: 'D' });
+    step(m, { P: 'H', T: 'D', C: 'D' });
 
     const byColor: Record<string, TurnEvent> = {};
     for (const e of eventsOn(m, 'C', 2)) byColor[e.color] = e;
@@ -417,7 +402,7 @@ describe('priority and contests', () => {
     assert.equal(byColor.C?.by, 'T', 'to the player who had just been bounced');
 
     for (const [color, xy] of lineUp) {
-      const me = view(m, color).me;
+      const me = m.view(color).me;
       assert.deepEqual([me.x, me.y, me.t], [...xy, 3], `${color} spent the world turn without the step`);
       assert.equal(me.p, 3, `${color} personal index still advanced`);
     }
@@ -425,27 +410,27 @@ describe('priority and contests', () => {
 });
 
 describe('the horizon and view()', () => {
-  function runPastHorizon(): MatchInstance {
+  function runPastHorizon(): Match {
     const m = match({ w: 8, h: 5 });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'I', P: 'A' });
-    play(m, { C: 'S', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
+    step(m, { C: 'S', P: 'A' });
     return m;
   }
 
   it('reports the furthest world turn you personally reached', () => {
     const m = runPastHorizon();
-    assert.equal(view(m, 'C').me.horizon, 3, 'coral inverted at t3');
-    assert.equal(view(m, 'P').me.horizon, 5, 'purple stayed forward');
+    assert.equal(m.view('C').me.horizon, 3, 'coral inverted at t3');
+    assert.equal(m.view('P').me.horizon, 5, 'purple stayed forward');
   });
 
   it('hides every body past your horizon, including your own', () => {
     const m = runPastHorizon();
-    play(m, { C: 'A', P: 'A' });
+    step(m, { C: 'A', P: 'A' });
 
-    const v = view(m, 'C');
+    const v = m.view('C');
     assert.ok(v.bodies.every((b) => b.t <= 3), 'nothing past the coral horizon');
     assert.ok(v.bodies.some((b) => b.color === 'P'), 'the purple trail inside the horizon is visible');
     assert.ok(!v.bodies.some((b) => b.color === 'P' && b.t > 3), 'purple past the horizon is hidden');
@@ -455,7 +440,7 @@ describe('the horizon and view()', () => {
       'visible bodies retain their recorded directions while later bodies stay filtered',
     );
 
-    const vp = view(m, 'P');
+    const vp = m.view('P');
     assert.ok(vp.bodies.some((b) => b.color === 'P' && b.t > 3), 'purple sees its own later turns');
     assert.equal(typeof v.me.horizon, 'number');
     assert.equal(typeof vp.me.horizon, 'number');
@@ -463,7 +448,7 @@ describe('the horizon and view()', () => {
   });
 
   it('offers every action with a verdict', () => {
-    const v = view(match({ w: 8, h: 5 }), 'C');
+    const v = match({ w: 8, h: 5 }).view('C');
     assert.deepEqual(v.actions.map((a) => a.action), ACTIONS);
     assert.ok(v.actions.some((a) => a.reason === null), 'at least one action is legal');
   });
@@ -476,13 +461,12 @@ describe('the horizon and view()', () => {
     const names = ['Coral', 'Purple', 'Teal', 'Amber'];
 
     for (let s = 0; s < 60; s++) {
-      const roster = ['C', 'P', 'T', 'A'];
+      const roster = ORDER;
       const m = match({ w: 6, h: 5, wallPct: 14, seed: `reason${s}`, roster });
       for (let round = 0; round < 14; round++) {
-        const turn = m.currentTurn();
-        const hash = m.stateHash();
+        const actions: Partial<Record<Color, Action>> = {};
         for (const color of roster) {
-          const legal = legalNow(m, color);
+          const legal = m.legalActions(color);
           for (const reason of Object.values(legal)) {
             assert.ok(allowed.has(reason), `reason "${reason}" is not in the safe vocabulary`);
             if (reason === null) continue;
@@ -492,19 +476,19 @@ describe('the horizon and view()', () => {
           const opts = freeActions(m, color);
           const action = opts[(s + color.charCodeAt(0)) % opts.length];
           assert.ok(action);
-          const r = m.submit({ turn, color, action, hash });
-          assert.ok(r.ok, `reason${s}: ${color} ${action}: ${r.error}`);
+          actions[color] = action;
         }
+        step(m, actions);
       }
     }
   });
 
   it('never names a body past your horizon in a blocked direction', () => {
     const m = match({ w: 5, h: 5, seed: 'leak' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'I' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'I' });
 
-    const v = view(m, 'P');
+    const v = m.view('P');
     assert.equal(v.me.horizon, 1, 'purple never reached past t1');
     assert.ok(v.bodies.every((b) => b.t <= 1), 'and sees nothing past it');
     for (const a of v.actions) {
@@ -517,24 +501,21 @@ describe('the horizon and view()', () => {
   });
 
   it('offers a blind move, then bounces it off the hidden recorded body', () => {
-    // Amber shares coral's column, so one step up lands exactly where a
-    // forward-facing blind move from spawn would land, while coral's own
-    // horizon (never past t0) keeps that arrival hidden from its view.
+    // Amber can reach Coral's target at t1 while Coral's horizon stays at t0.
     const m = match({ w: 5, h: 5, roster: ['C', 'A'], seed: 'blind' });
-    play(m, { C: 'I', A: 'W' });
-    play(m, { C: 'I', A: 'H' });
+    step(m, { C: 'I', A: 'W' });
+    step(m, { C: 'I', A: 'H' });
 
-    const before = view(m, 'C');
+    const before = m.view('C');
     assert.equal(before.me.horizon, 0);
     assert.ok(!before.bodies.some((b) => b.color === 'A' && b.t === 1));
     assert.equal(before.actions.find((a) => a.action === 'S')?.reason, null,
       'the hidden body must not disable the move');
 
-    const turn = m.currentTurn(), hash = m.stateHash();
-    assert.ok(m.submit({ turn, color: 'C', action: 'S', hash }).ok);
-    assert.ok(m.submit({ turn, color: 'A', action: 'H', hash }).ok);
+    const turn = m.currentTurn();
+    step(m, { C: 'S', A: 'H' });
 
-    const after = view(m, 'C');
+    const after = m.view('C');
     assert.deepEqual([after.me.t, after.me.p, after.me.x, after.me.y], [1, 3, 1, 1]);
     const event = eventsOn(m, 'C', turn).find((e) => e.color === 'C');
     assert.deepEqual([event?.kind, event?.by], ['blocked', 'A']);
@@ -545,22 +526,18 @@ describe('the horizon and view()', () => {
   });
 
   it('sticks a blind mover when its fallback is also recorded', () => {
-    // Coral steps out once (so its blind target lands two turns out, giving
-    // amber and teal room to reach both the move's target and coral's own
-    // tile), then inverts twice back to a forward-facing blind move.
+    // Two inversions give Amber and Teal time to occupy Coral's target and fallback at t2.
     const m = match({ w: 6, h: 5, roster: ['C', 'A', 'T'], seed: 'blind-stuck' });
-    play(m, { C: 'D', A: 'D', T: 'A' });
-    play(m, { C: 'I', A: 'W', T: 'A' });
-    play(m, { C: 'I', A: 'H', T: 'H' });
+    step(m, { C: 'D', A: 'D', T: 'A' });
+    step(m, { C: 'I', A: 'W', T: 'A' });
+    step(m, { C: 'I', A: 'H', T: 'H' });
 
-    const before = view(m, 'C').me;
-    const turn = m.currentTurn(), hash = m.stateHash();
-    assert.equal(view(m, 'C').actions.find((a) => a.action === 'S')?.reason, null);
-    assert.ok(m.submit({ turn, color: 'C', action: 'S', hash }).ok);
-    assert.ok(m.submit({ turn, color: 'A', action: 'H', hash }).ok);
-    assert.ok(m.submit({ turn, color: 'T', action: 'H', hash }).ok);
+    const before = m.view('C').me;
+    const turn = m.currentTurn();
+    assert.equal(m.view('C').actions.find((a) => a.action === 'S')?.reason, null);
+    step(m, { C: 'S', A: 'H', T: 'H' });
 
-    const after = view(m, 'C').me;
+    const after = m.view('C').me;
     assert.deepEqual(
       [after.t, after.p, after.x, after.y, after.dir, after.horizon],
       [before.t, before.p, before.x, before.y, before.dir, before.horizon],
@@ -572,10 +549,10 @@ describe('the horizon and view()', () => {
 
   it('never hands out the same event object twice', () => {
     const m = match({ w: 8, h: 5, seed: 'iso' });
-    play(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
 
-    const first = view(m, 'C').events;
-    const second = view(m, 'C').events;
+    const first = m.view('C').events;
+    const second = m.view('C').events;
     assert.ok(first.length > 0, 'a resolved turn should have produced events');
     assert.notEqual(first[0], second[0], 'the two views share one event object');
     assert.deepEqual(first[0], second[0], 'but they say the same thing');
@@ -605,7 +582,7 @@ describe('wall generation', () => {
     for (let s = 0; s < 40; s++) {
       const roster = ['C', 'P', 'T', 'A'];
       const m = match({ wallPct: 30, seed: `gen${s}`, roster });
-      const v = view(m, 'C');
+      const v = m.view('C');
       const wall = new Set(v.walls.map((p) => p.join(',')));
       const spawns = roster.map((c) => at(m, c));
 
@@ -660,7 +637,7 @@ describe('config validation', () => {
   });
 
   it('floors a fractional size rather than rejecting it', () => {
-    const v = view(match({ w: 16.9, h: 9.9 }), 'C');
+    const v = match({ w: 16.9, h: 9.9 }).view('C');
     assert.deepEqual([v.w, v.h], [16, 9]);
   });
 
@@ -683,15 +660,6 @@ describe('config validation', () => {
 });
 
 describe('the Wire codec', () => {
-  it('round-trips an action string', () => {
-    const s = Wire.encodeAction({ turn: metaTurn(7), color: 'C', action: 'W', hash: 'a3f2' });
-    assert.equal(s, '7C:W#a3f2');
-
-    const r = Wire.decodeAction(s);
-    assert.ok(r.value, r.error);
-    assert.deepEqual(r.value, { turn: 7, color: 'C', action: 'W', hash: 'a3f2', name: null });
-  });
-
   it('round-trips a match code', () => {
     const c: Config = { mode: 'sandbox', w: 16, h: 9, wallPct: 11, seed: '19f4', roster: ['C', 'P', 'T', 'A'] };
     const r = Wire.decodeMatchCode(Wire.encodeMatchCode(c));
@@ -709,41 +677,6 @@ describe('the Wire codec', () => {
     const r = Wire.decodeMatchCode('M2:chess:7x7:0:t:CP');
     assert.ok(!r.ok && r.error === 'match code names an unknown mode chess');
     assert.throws(() => Match.fromConfig({ ...cfg(), mode: 'chess' }), /unknown mode chess/);
-  });
-
-  it('carries a name on a turn-0 action string and nowhere else', () => {
-    assert.equal(
-      Wire.encodeAction({ turn: metaTurn(0), color: 'C', action: 'D', hash: 'a3f2', name: 'Rook' }),
-      '0C:D#a3f2~Rook',
-    );
-    assert.equal(
-      Wire.encodeAction({ turn: metaTurn(4), color: 'C', action: 'D', hash: 'a3f2', name: 'Rook' }),
-      '4C:D#a3f2',
-      'the name only rides the opening string',
-    );
-
-    const r = Wire.decodeAction('0C:D#a3f2~Rook');
-    assert.ok(r.value, r.error);
-    assert.equal(r.value.name, 'Rook');
-
-    const plain = Wire.decodeAction('7C:W#a3f2');
-    assert.ok(plain.value, plain.error);
-    assert.equal(plain.value.name, null, 'a nameless string is not an error');
-  });
-
-  it('rejects a name that is empty, overlong, or carries a delimiter', () => {
-    for (const s of [
-      '0C:D#a3f2~', '0C:D#a3f2~has~tilde', '0C:D#a3f2~has|bar',
-      '0C:D#a3f2~thirteenchars', '0P:W#00cb~Bo Vale',
-    ]) {
-      const r = Wire.decodeAction(s);
-      assert.equal(r.ok, false, `accepted ${s}`);
-      assert.ok(r.error?.length, 'a rejection carries error text');
-    }
-
-    const r = Wire.decodeAction('0P:W#00cb~Bo_Vale');
-    assert.ok(r.value, r.error);
-    assert.equal(r.value.name, 'Bo_Vale', 'an underscore reads as the separator');
   });
 
   it('decodes an export that has no name section', () => {
@@ -773,105 +706,49 @@ describe('the Wire codec', () => {
   });
 
   it('rejects malformed strings rather than swallowing them', () => {
-    for (const bad of ['', 'nonsense', '7C:Q#a3f2', 'xC:W#a3f2', '7Z:W#a3f2', '7C:W', 'M1:bad', 'X1:']) {
-      const results = [Wire.decodeAction(bad), Wire.decodeMatchCode(bad), Wire.decodeExport(bad)];
+    for (const bad of ['', 'nonsense', 'M1:bad', 'X1:']) {
+      const results = [Wire.decodeMatchCode(bad), Wire.decodeExport(bad)];
       assert.ok(results.every((r) => !r.ok), `something accepted ${JSON.stringify(bad)}`);
       for (const r of results) assert.ok(r.error?.length, `no error text for ${JSON.stringify(bad)}`);
     }
   });
 });
 
-describe('submit', () => {
-  it('rejects a stale hash, a wrong turn, a repeat, and an illegal action', () => {
+describe('whole-turn validation', () => {
+  it('rejects incomplete, extra, unknown, and illegal actions without changing the match', () => {
     const m = match({ w: 8, h: 5, seed: 'guard' });
-    // Walk coral into its true corner first: spawn is inset, so every
-    // direction is legal from spawn on a valid board.
-    play(m, { C: 'A', P: 'A' });
-    play(m, { C: 'W', P: 'A' });
+    script(m, { C: 'DD', P: 'DS' });
     const turn = m.currentTurn();
     const hash = m.stateHash();
+    const saved = m.export();
+    const views = m.config().roster.map((color) => m.view(color));
 
-    const stale = m.submit({ turn, color: 'C', action: 'D', hash: 'dead' });
-    assert.equal(stale.ok, false);
-    assert.match(stale.error, /^state dead does not match this match's state \w{4}/);
+    const invalid: Array<Partial<Record<Color, Action>>> = [
+      { C: 'D' },
+      { C: 'D', P: 'H', T: 'I' },
+      { C: 'D', P: 'H', Z: 'I' } as Partial<Record<Color, Action>>,
+      { C: 'D', P: 'X' as Action },
+      { C: 'D', P: 'S' },
+    ];
+    for (const actions of invalid) {
+      assert.equal(m.resolveTurn(actions).ok, false, JSON.stringify(actions));
+      assert.equal(m.currentTurn(), turn);
+      assert.equal(m.stateHash(), hash);
+      assert.equal(m.export(), saved);
+      assert.deepEqual(m.config().roster.map((color) => m.view(color)), views);
+    }
 
-    const wrongTurn = m.submit({ turn: turn + 3, color: 'C', action: 'D', hash });
-    assert.equal(wrongTurn.ok, false);
-    assert.equal(wrongTurn.error, `action is for turn ${turn + 3}; match is on turn ${turn}`);
-
-    const offBoard = m.submit({ turn, color: 'C', action: 'W', hash });
-    assert.equal(offBoard.ok, false);
-    assert.equal(offBoard.error, 'illegal: off the board');
-
-    const stray = m.submit({ turn, color: 'Z', action: 'D', hash });
-    assert.equal(stray.ok, false);
-    assert.equal(stray.error, 'colour Z is not in this match');
-
-    assert.equal(m.currentTurn(), turn, 'rejected submits do not advance the turn');
-
-    assert.ok(m.submit({ turn, color: 'C', action: 'D', hash }).ok, 'a valid submit lands');
-
-    const repeat = m.submit({ turn, color: 'C', action: 'S', hash });
-    assert.equal(repeat.ok, false);
-    assert.equal(repeat.error, 'Coral has already acted this turn');
-    assert.deepEqual(m.pendingColors(), ['P'], 'purple is still pending');
-  });
-});
-
-describe('withdraw', () => {
-  it('returns you to pending and lets you act differently', () => {
-    const m = match({ w: 8, h: 5, seed: 'wd1' });
-    const turn = m.currentTurn();
-    const hash = m.stateHash();
-
-    assert.ok(m.submit({ turn, color: 'C', action: 'D', hash }).ok, 'first commit');
-    assert.deepEqual(m.pendingColors(), ['P'], 'coral is committed');
-
-    assert.deepEqual(m.withdraw('C'), { ok: true });
-    assert.deepEqual(m.pendingColors(), ['C', 'P'], 'coral is pending again');
-    assert.equal(m.currentTurn(), turn, 'taking an action back does not move the turn');
-    assert.equal(m.stateHash(), hash, 'nor the state everyone agreed on');
-
-    play(m, { C: 'S', P: 'A' });
-    assert.deepEqual(at(m, 'C'), [1, 2], 'coral went down, not right');
-  });
-
-  it('refuses when you have not acted this turn', () => {
-    const m = match({ w: 8, h: 5, seed: 'wd2' });
-    assert.deepEqual(m.withdraw('C'), { ok: false, error: 'you have not acted this turn' });
-  });
-
-  it('refuses once the turn has resolved', () => {
-    const m = match({ w: 8, h: 5, seed: 'wd3' });
-    play(m, { C: 'D', P: 'A' });
-    assert.deepEqual(m.withdraw('C'), { ok: false, error: 'you have not acted this turn' });
-    assert.equal(m.currentTurn(), 1, 'and the turn stands');
-  });
-
-  it('refuses a second time', () => {
-    const m = match({ w: 8, h: 5, seed: 'wd4' });
-    assert.ok(m.submit({ turn: 0, color: 'C', action: 'D', hash: m.stateHash() }).ok);
-    assert.deepEqual(m.withdraw('C'), { ok: true });
-    assert.deepEqual(m.withdraw('C'), { ok: false, error: 'you have not acted this turn' });
-  });
-
-  it('refuses a colour that is not in the match', () => {
-    const m = match({ w: 8, h: 5, seed: 'wd5' });
-    assert.deepEqual(m.withdraw('Z'), { ok: false, error: 'colour Z is not in this match' });
-    assert.deepEqual(m.withdraw('T'), { ok: false, error: 'colour T is not in this match' });
+    step(m, { P: 'H', C: 'S' });
+    assert.deepEqual(at(m, 'C'), [3, 2]);
   });
 });
 
 describe('export and import', () => {
   it('keeps recorded directions and their stable hash through replay and export/import', () => {
     const config = cfg({ w: 8, h: 5, seed: 'dirhash' });
-    const actions = [
-      { C: 'D', P: 'H' },
-      { C: 'I', P: 'H' },
-      { C: 'I', P: 'H' },
-    ];
+    const actions = { C: 'DII', P: 'HHH' };
     const m = Match.fromConfig(config);
-    for (const turn of actions) play(m, turn);
+    script(m, actions);
 
     assert.equal(
       m.stateHash(),
@@ -884,12 +761,12 @@ describe('export and import', () => {
     );
 
     const replay = Match.fromConfig(config);
-    for (const turn of actions) play(replay, turn);
+    script(replay, actions);
     assert.equal(replay.stateHash(), m.stateHash(), 'an action replay produces the same hash');
     assert.deepEqual(replay.view('C').bodies, m.view('C').bodies, 'and the same recorded directions');
 
     const imported = Match.fromExport(m.export());
-    assert.ok(imported.value, errorText(imported));
+    assert.ok(imported.value, imported.error);
     assert.equal(imported.value.match.stateHash(), m.stateHash(), 'the hash survives export/import');
     assert.deepEqual(
       imported.value.match.view('C').bodies,
@@ -900,12 +777,12 @@ describe('export and import', () => {
 
   it('round-trips a played match', () => {
     const m = match({ w: 8, h: 5, seed: 'exp' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'D', P: 'A' });
-    play(m, { C: 'I', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
+    step(m, { C: 'I', P: 'A' });
 
     const r = Match.fromExport(m.export());
-    assert.ok(r.value, errorText(r));
+    assert.ok(r.value, r.error);
     assert.equal(r.value.match.stateHash(), m.stateHash(), 'the hash survives');
     assert.equal(r.value.match.currentTurn(), m.currentTurn());
     assert.deepEqual(r.value.match.view('C'), m.view('C'), 'the whole view survives');
@@ -914,10 +791,10 @@ describe('export and import', () => {
 
   it('carries the names it is handed, and hands them back beside the match', () => {
     const m = match({ w: 8, h: 5, seed: 'exp2' });
-    play(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
 
     const r = Match.fromExport(m.export({ C: 'Rook', P: 'Vale' }));
-    assert.ok(r.value, errorText(r));
+    assert.ok(r.value, r.error);
     assert.deepEqual(r.value.names, { C: 'Rook', P: 'Vale' });
     assert.equal(r.value.match.stateHash(), m.stateHash(), 'the hash still survives');
   });
@@ -925,36 +802,32 @@ describe('export and import', () => {
   it('drops a name for a colour outside the roster', () => {
     const m = match({ w: 8, h: 5, seed: 'exp3', roster: ['C', 'P'] });
     const r = Match.fromExport(m.export({ C: 'Rook', T: 'Nim' }));
-    assert.ok(r.value, errorText(r));
+    assert.ok(r.value, r.error);
     assert.deepEqual(r.value.names, { C: 'Rook' }, 'teal is not in this match');
   });
 
   it('writes a two-section export when it is handed no names', () => {
     const m = match({ w: 8, h: 5, seed: 'exp4' });
-    play(m, { C: 'D', P: 'A' });
+    step(m, { C: 'D', P: 'A' });
     assert.ok(m.export().endsWith('|'), 'the name section is empty');
     const r = Match.fromExport(m.export());
-    assert.ok(r.value, errorText(r));
+    assert.ok(r.value, r.error);
     assert.deepEqual(r.value.names, {});
   });
 
-  it('loses an action that was withdrawn', () => {
-    const m = match({ w: 8, h: 5, seed: 'wd6' });
-    assert.ok(m.submit({ turn: 0, color: 'C', action: 'D', hash: m.stateHash() }).ok);
-    const before = m.export();
-    assert.deepEqual(m.withdraw('C'), { ok: true });
-    const after = m.export();
-
-    assert.notEqual(before, after, 'the export still carries the action it was told to forget');
-    const r = Match.fromExport(after);
-    assert.ok(r.value, errorText(r));
-    assert.deepEqual(r.value.match.pendingColors(), ['C', 'P']);
+  it('rejects incomplete, extra, duplicated, and illegal actions in saved turns', () => {
+    const prefix = 'X1:M2:sandbox:8x5:0:exp:CP|';
+    for (const history of ['CH', 'CHPH,CW', 'CHPH,', ',CHPH', 'CHPH,CHPH,,CHPH', 'CHPHCH', 'CHPHTh', 'CHPH,CHTH', 'CHCH', 'CHPH,CHCH', 'CAPA,CAPA']) {
+      const result = Match.fromExport(prefix + history);
+      assert.equal(result.ok, false, history);
+      assert.ok(result.error, history);
+    }
   });
 
   it('refuses an export whose config is out of range', () => {
     const r = Match.fromExport('X1:M2:sandbox:1x9:0:exp:CP|');
     assert.equal(r.ok, false);
-    assert.ok(errorText(r).length, 'a rejection carries error text');
+    assert.ok(r.error?.length, 'a rejection carries error text');
   });
 });
 
@@ -967,8 +840,9 @@ describe('soak', () => {
 
     for (let s = 0; s < 200; s++) {
       const rnd = mulberry32(s * 2654435761);
-      const roster = ['C', 'P', 'T', 'A'].slice(0, 2 + Math.floor(rnd() * 3));
+      const roster = ORDER.slice(0, 2 + Math.floor(rnd() * 3));
       const c = cfg({
+        mode: s % 2 ? 'bootstrap' : 'sandbox',
         w: 5 + Math.floor(rnd() * 10),
         h: 5 + Math.floor(rnd() * 6),
         wallPct: Math.floor(rnd() * 25),
@@ -976,28 +850,24 @@ describe('soak', () => {
         roster,
       });
       const m = Match.fromConfig(c);
-      const log: Array<{ turn: number; color: string; action: string }> = [];
       const lead = roster[0];
       assert.ok(lead);
 
-      for (let round = 0; round < 14; round++) {
+      for (let round = 0; round < 14 && m.outcome().status === 'running'; round++) {
         const turn = m.currentTurn();
-        const hash = m.stateHash();
+        const actions: Partial<Record<Color, Action>> = {};
 
         for (const color of roster) {
-          assert.equal(legalNow(m, color).I, null, `soak ${s}: ${color} cannot invert`);
+          assert.equal(m.legalActions(color).I, null, `soak ${s}: ${color} cannot invert`);
           const opts = freeActions(m, color);
           const action = opts[Math.floor(rnd() * opts.length)];
           assert.ok(action);
           if (action === 'I') invertSeen++;
           if (action === 'H') heldSeen++;
 
-          const r = m.submit({ turn, color, action, hash });
-          assert.ok(r.ok, `soak ${s} turn ${turn} ${color}: ${r.error}`);
-          log.push({ turn, color, action });
+          actions[color] = action;
         }
-        assert.equal(m.currentTurn(), turn + 1, `soak ${s}: the turn must advance`);
-
+        step(m, actions);
         blockedSeen += eventsOn(m, lead, turn).filter((e) => e.kind === 'blocked').length;
 
         for (const color of roster) {
@@ -1006,7 +876,7 @@ describe('soak', () => {
           }
 
           const occ = new Map<string, string>();
-          for (const b of view(m, color).bodies) {
+          for (const b of m.view(color).bodies) {
             const k = `${b.t},${b.x},${b.y}`;
             const held = occ.get(k);
             assert.ok(held === undefined || held === b.color, `soak ${s}: ${held} and ${b.color} share ${k}`);
@@ -1015,15 +885,9 @@ describe('soak', () => {
         }
       }
 
-      const replay = Match.fromConfig(c);
-      for (const e of log) {
-        const r = replay.submit({ turn: e.turn, color: e.color, action: e.action, hash: replay.stateHash() });
-        assert.ok(r.ok, `soak replay ${s}: ${r.error}`);
-      }
-      assert.equal(replay.stateHash(), m.stateHash(), `soak ${s}: replay hash`);
-
       const imported = Match.fromExport(m.export());
-      assert.ok(imported.value, `soak ${s} import: ${errorText(imported)}`);
+      assert.ok(imported.value, `soak ${s} import: ${imported.error}`);
+      for (const color of roster) assert.deepEqual(imported.value.match.view(color), m.view(color), 'seed ' + s);
       assert.equal(imported.value.match.stateHash(), m.stateHash(), `soak ${s}: export hash`);
     }
 

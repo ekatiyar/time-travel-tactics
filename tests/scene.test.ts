@@ -1,55 +1,15 @@
+import { eventsOn, match, RECORDED_BODY_STEAL, script as run } from './helpers/match.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Match } from '../play/src/engine/index.js';
-import type { Color, ConfigInput, TurnEvent, ViewBody } from '../play/src/engine/index.js';
+import type { Match, Color, ViewBody } from '../play/src/engine/index.js';
 import {
-  describe as describeBody, keyHolders, motionBetween, nameOf, plural,
-  relativeDirection, sceneAt
+  describe as describeBody, direction, keyHolders, motionBetween, nameOf, plural, sceneAt
 } from '../play/src/scene.js';
 import type { NamedView, Scene } from '../play/src/scene.js';
 
-type MatchInstance = ReturnType<typeof Match.fromConfig>;
-type Script = Record<string, string>;
-
-function cfg(over: Partial<ConfigInput> = {}): ConfigInput {
-  return { mode: 'sandbox', w: 7, h: 7, wallPct: 0, seed: 'test', roster: ['C', 'P'], ...over };
-}
-
-function match(over: Partial<ConfigInput> = {}): MatchInstance {
-  return Match.fromConfig(cfg(over));
-}
-
-function play(m: MatchInstance, actions: Record<string, string>): void {
-  const turn = m.currentTurn();
-  const hash = m.stateHash();
-  for (const [color, action] of Object.entries(actions)) {
-    const r = m.submit({ turn, color, action, hash });
-    assert.ok(r.ok, `submit ${color} ${action} on turn ${turn}: ${r.error}`);
-  }
-  assert.equal(m.currentTurn(), turn + 1, 'a turn resolves once every colour has submitted');
-}
-
-// One column of actions per colour; turn i plays character i of every string.
-function run(m: MatchInstance, script: Script): void {
-  const n = Math.max(...Object.values(script).map((s) => s.length));
-  for (let i = 0; i < n; i++) {
-    const acts: Record<string, string> = {};
-    for (const [color, s] of Object.entries(script)) {
-      const a = s[i];
-      assert.ok(a, `${color} has no action for turn ${i}`);
-      acts[color] = a;
-    }
-    play(m, acts);
-  }
-}
-
-function named(m: MatchInstance, color: string, names: Partial<Record<Color, string>> = {}): NamedView {
+function named(m: Match, color: string, names: Partial<Record<Color, string>> = {}): NamedView {
   return { ...m.view(color), names };
-}
-
-function eventsOn(m: MatchInstance, color: string, turn: number): TurnEvent[] {
-  return m.view(color).events.filter((e) => e.turn === turn);
 }
 
 function bodyOf(view: NamedView, color: string, p: number): ViewBody {
@@ -85,26 +45,22 @@ describe('scene helpers', () => {
     assert.equal(nameOf(v, 'P'), 'Purple', 'unnamed colours fall back to the palette');
   });
 
-  it('reads direction relative to the viewer', () => {
-    const m = match();
-    run(m, { C: 'DI', P: 'HH' });
-    const v = named(m, 'C');
-    assert.equal(v.me.dir, -1);
-    assert.equal(relativeDirection(v, { dir: -1 }), 'matching');
-    assert.equal(relativeDirection(v, { dir: 1 }), 'opposing');
+  it('reads absolute body direction', () => {
+    assert.equal(direction({ dir: 1 }), 'forward');
+    assert.equal(direction({ dir: -1 }), 'backward');
   });
 
   it('describes a body with its clocks, direction and liveness', () => {
     const m = match();
-    run(m, { C: 'DD', P: 'HH' });
+    run(m, { C: 'DI', P: 'HH' });
     const v = named(m, 'C', { C: 'Ana' });
     assert.equal(
       describeBody(v, bodyOf(v, 'C', 2)),
-      'Ana, index 2, world turn 2, walking forward, same direction as you, current'
+      'Ana, index 2, world turn 1, walking backward, current'
     );
     assert.equal(
       describeBody(v, bodyOf(v, 'C', 1)),
-      'Ana, index 1, world turn 1, walking forward, same direction as you'
+      'Ana, index 1, world turn 1, walking forward'
     );
   });
 
@@ -304,12 +260,9 @@ describe('sceneAt: key at center', () => {
 });
 
 describe('sceneAt: fronts', () => {
-  // Purple picks up at (4,3) on turn 2; coral steals from its p4 body on turn 8.
-  const EXAMPLE3: Script = { C: 'DDHHDHIAS', P: 'WWAWDDSSS' };
-
   it('keys a front by its tape event rather than the world turn it sits on', () => {
     const m = match({ mode: 'bootstrap' });
-    run(m, EXAMPLE3);
+    run(m, RECORDED_BODY_STEAL);
     const v = named(m, 'P');
     const front = v.fronts[0];
     assert.ok(front, 'the coral wave is visible to purple');
@@ -324,7 +277,7 @@ describe('sceneAt: fronts', () => {
 
   it('slides a front to the tile its tape event reached', () => {
     const m = match({ mode: 'bootstrap' });
-    run(m, EXAMPLE3);
+    run(m, RECORDED_BODY_STEAL);
     const prev = sceneAt(named(m, 'P'), 9, 9, false);
     const turn = m.currentTurn();
     run(m, { C: 'H', P: 'H' });
@@ -341,7 +294,7 @@ describe('sceneAt: fronts', () => {
 
   it('drops fronts outside the window', () => {
     const m = match({ mode: 'bootstrap' });
-    run(m, EXAMPLE3);
+    run(m, RECORDED_BODY_STEAL);
     const v = named(m, 'P');
 
     assert.deepEqual(sceneAt(v, 5, 9, false).fronts, [], 'later than the focus turn');
@@ -350,7 +303,7 @@ describe('sceneAt: fronts', () => {
 
   it('gives every drawn front a unique key', () => {
     const m = match({ mode: 'bootstrap' });
-    run(m, EXAMPLE3);
+    run(m, RECORDED_BODY_STEAL);
     const v = named(m, 'P');
     const front = v.fronts[0]!;
     v.fronts = [front, { ...front }];
@@ -445,8 +398,7 @@ describe('motionBetween: resolved turns', () => {
 
   it('drops a bounce whose blocker has no single adjacent body', () => {
     const m = match();
-    // Purple doubles back so t5 carries a body on (3,4) and one on (2,3); coral, standing on
-    // (2,4), is blocked walking into (3,4) and both purple tiles touch it.
+    // Both Purple bodies at t5 touch Coral at (2,4), so the blocker has no single direction.
     run(m, { C: 'SSSDIIII', P: 'HHAAWWIA' });
     const prev = sceneAt(named(m, 'C'), 4, 3, false);
     const turn = m.currentTurn();
@@ -499,9 +451,8 @@ describe('motionBetween: resolved turns', () => {
 });
 
 describe('motionBetween: legs parting and rejoining', () => {
-  // Coral inverts on (3,1) at t2, so t2 carries p2 walking forward and p3 walking back on one
-  // tile. The next step parts them: t1 holds p1 on (2,1) and p4 on (3,2).
-  function parted(): { m: MatchInstance; prev: Scene; next: Scene; turn: number } {
+  // Coral's legs share (3,1) at t2 and occupy (2,1) and (3,2) at t1.
+  function parted(): { m: Match; prev: Scene; next: Scene; turn: number } {
     const m = match();
     run(m, { C: 'DDI', P: 'HHH' });
     const prev = sceneAt(named(m, 'C'), 2, 4, false);
@@ -542,7 +493,7 @@ describe('motionBetween: legs parting and rejoining', () => {
     ], 'the survivor slides and settles; the leg losing its element still travels to the tile');
   });
 
-  it('leaves a leg with no previous home to just land', () => {
+  it('draws a newly visible leg without a split or merge', () => {
     const m = match();
     // Coral inverts at t2 and walks back, so t3 is past everything its view can see.
     run(m, { C: 'DDI', P: 'HHH' });

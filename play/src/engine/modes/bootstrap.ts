@@ -7,7 +7,7 @@ import type { TimelineEvent } from '../timeline.js';
 
 type Holder = { color: Color; p: PersonalIndex; side: Vec };
 type Hold = { color: Color; p: number; index: number; side: Vec };
-type State = { tape: Timeline<Holder> };
+type State = { tape: Timeline<Holder>; held?: Hold[] };
 
 const showHolder = (h: Holder): string => h.color + h.p + ':' + h.side[0] + ',' + h.side[1];
 const bodyKey = (c: Color, p: number): string => c + ':' + p;
@@ -16,8 +16,9 @@ function bodyOf(ev: TimelineEvent<Holder>, index: number): { color: Color; p: nu
   return { color: ev.value.color, p: ev.value.p + (index - ev.origin) };
 }
 
-// Every key occurrence, per the tape right now. Several indices may name the same body.
+// Several key indices can refer to the same body.
 function holdings(s: State): Hold[] {
+  if (s.held) return s.held;
   const out: Hold[] = [];
   let top = 0;
   for (const e of s.tape.events()) top = Math.max(top, e.front);
@@ -27,6 +28,7 @@ function holdings(s: State): Hold[] {
     const b = bodyOf(r.event, i);
     out.push({ color: b.color, p: b.p, index: i, side: r.event.value.side });
   }
+  s.held = out;
   return out;
 }
 
@@ -44,11 +46,6 @@ function adjacentDir(from: Vec, to: Vec): Vec | null {
     const d = DIRS[m];
     if (from[0] + d[0] === to[0] && from[1] + d[1] === to[1]) return d;
   }
-  return null;
-}
-
-function findBody(bodies: readonly Body[], color: Color, p: number): Body | null {
-  for (const b of bodies) if (b.color === color && b.p === p) return b;
   return null;
 }
 
@@ -107,6 +104,7 @@ export const bootstrap: Mode<State> = {
     const before = liveHolds(s, turn);
     grabs(s, turn);
     s.tape.advance(2);
+    s.held = undefined;
     const after = liveHolds(s, turn);
     for (const [c, h] of before) {
       if (after.has(c)) continue;
@@ -132,11 +130,11 @@ export const bootstrap: Mode<State> = {
 
   digest: (s) => s.tape.digest(),
 
-  view(s, turn, horizon): ModeView {
+  view(s, board, horizon): ModeView {
     const out: ModeView = { keys: [], keyAtCenter: [], fronts: [] };
     for (const h of holdings(s)) {
-      const b = findBody(turn.bodies, h.color, h.p);
-      if (b && b.t <= horizon) out.keys.push({ color: h.color, p: b.p, side: [h.side[0], h.side[1]] });
+      const b = board.bodyAt(h.color, h.p);
+      if (b) out.keys.push({ color: h.color, p: b.p, side: [h.side[0], h.side[1]] });
     }
     out.keys.sort((a, b) => a.color === b.color ? a.p - b.p : (a.color < b.color ? -1 : 1));
     for (let t = 0; t <= horizon; t++) if (s.tape.at(t) === null) out.keyAtCenter.push(t as WorldTurn);
@@ -144,17 +142,15 @@ export const bootstrap: Mode<State> = {
       if (!e.counts) continue;
       const f = e.front, next = s.tape.at(f + 1);
       if (!next) {
-        if (f <= horizon) out.fronts.push({ color: e.value.color, t: f as WorldTurn, x: turn.center[0], y: turn.center[1], target: null, gap: 0 });
+        if (f <= horizon) out.fronts.push({ color: e.value.color, t: f as WorldTurn, x: board.center[0], y: board.center[1], target: null, gap: 0 });
         continue;
       }
       const x = next.event, target = x.value.color;
       // Never point before the body where the displaced grab began.
       const idx = x.value.p + Math.max(0, f - x.origin);
-      const b = findBody(turn.bodies, target, idx);
-      if (!b || b.t > horizon) continue;
-      // Measure against the newest body the viewer can see, not the live one.
-      let seen = -1;
-      for (const o of turn.bodies) if (o.color === target && o.p > seen) seen = o.p;
+      const b = board.bodyAt(target, idx);
+      if (!b) continue;
+      const seen = board.latest[target]!;
       const gap = x.origin + (seen - x.value.p) - f;
       out.fronts.push({ color: e.value.color, t: b.t, x: b.x, y: b.y, target, gap });
     }

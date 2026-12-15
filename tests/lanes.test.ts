@@ -1,45 +1,10 @@
+import { match, script as run } from './helpers/match.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Match } from '../play/src/engine/index.js';
-import type { Color, ConfigInput, View } from '../play/src/engine/index.js';
+import type { Color, View } from '../play/src/engine/index.js';
 import { lanesOf } from '../play/src/lanes.js';
 import type { PlayerLanes } from '../play/src/lanes.js';
-
-type MatchInstance = ReturnType<typeof Match.fromConfig>;
-type Script = Record<string, string>;
-
-function cfg(over: Partial<ConfigInput> = {}): ConfigInput {
-  return { mode: 'sandbox', w: 7, h: 7, wallPct: 0, seed: 'test', roster: ['C', 'P'], ...over };
-}
-
-function match(over: Partial<ConfigInput> = {}): MatchInstance {
-  return Match.fromConfig(cfg(over));
-}
-
-function play(m: MatchInstance, actions: Record<string, string>): void {
-  const turn = m.currentTurn();
-  const hash = m.stateHash();
-  for (const [color, action] of Object.entries(actions)) {
-    const r = m.submit({ turn, color, action, hash });
-    assert.ok(r.ok, `submit ${color} ${action} on turn ${turn}: ${r.error}`);
-  }
-  assert.equal(m.currentTurn(), turn + 1, 'a turn resolves once every colour has submitted');
-}
-
-// One column of actions per colour; turn i plays character i of every string.
-function run(m: MatchInstance, script: Script): void {
-  const n = Math.max(...Object.values(script).map((s) => s.length));
-  for (let i = 0; i < n; i++) {
-    const acts: Record<string, string> = {};
-    for (const [color, s] of Object.entries(script)) {
-      const a = s[i];
-      assert.ok(a, `${color} has no action for turn ${i}`);
-      acts[color] = a;
-    }
-    play(m, acts);
-  }
-}
 
 function lanesFor(view: View, color: Color): PlayerLanes {
   const found = lanesOf(view).find((l) => l.color === color);
@@ -47,7 +12,6 @@ function lanesFor(view: View, color: Color): PlayerLanes {
   return found;
 }
 
-// Personal indexes and direction per leg; enough to read the split without the coordinates.
 function shape(lanes: PlayerLanes): Array<[number, number, number[]]> {
   return lanes.legs.map((leg) => [leg.lane, leg.bodies[0]!.dir, leg.bodies.map((b) => b.p)]);
 }
@@ -84,7 +48,6 @@ describe('lanesOf: legs', () => {
 
   it('starts a new leg on every inversion, alternating direction', () => {
     const m = match();
-    // Forward to (2,1) at t1, invert, step back to (3,1) at t0, invert, hold forward to t1.
     run(m, { C: 'DIDIH', P: 'HHHHH' });
     const lanes = lanesFor(m.view('C'), 'C');
 
@@ -97,7 +60,6 @@ describe('lanesOf: legs', () => {
 
   it('scrolls to the latest four legs once a colour has more', () => {
     const m = match();
-    // Six legs: the spawn body walking forward, then one per inversion.
     run(m, { C: 'IIIII', P: 'HHHHH' });
     const lanes = lanesFor(m.view('C'), 'C');
 
@@ -133,8 +95,7 @@ describe('lanesOf: broken boundaries', () => {
 
   it('marks a boundary broken when the inversion joining it is past the horizon', () => {
     const m = match();
-    // Purple stays at t1 so its horizon stops there. Coral walks out to t4, inverts there,
-    // and takes a separate route back, so purple sees the two ends and not the turn.
+    // Purple sees both legs at t1. The inversion at t4 is beyond its horizon.
     run(m, { C: 'DDDDISAAA', P: 'DIIIIIIII' });
     const view = m.view('P');
 

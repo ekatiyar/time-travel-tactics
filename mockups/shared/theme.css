@@ -1,0 +1,11 @@
+:root {
+  color-scheme:dark;
+  --bg:#17161a; --panel:#212024; --tile:#2b2a2f; --ink:#edeae4; --muted:#a8a49c;
+  --line:#4e4b53; --accent:#5a8fc4; --selected:#1b2b3b; --wall:#6e6b73; --bad:#ee8a63;
+  --coral:#d85a30; --purple:#7f77dd; --teal:#2e9e8f; --amber:#c98f12;
+}
+:root[data-theme=light] {
+  color-scheme:light;
+  --bg:#f6f4f0; --panel:#efece6; --tile:#fff; --ink:#2c2c2a; --muted:#5f5e5a;
+  --line:#b4b2a9; --accent:#2f6fb0; --selected:#e6f1fb; --wall:#888780; --bad:#d85a30;
+}

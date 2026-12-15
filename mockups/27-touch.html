@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>27 Touch-first · Time Travel Tactics</title>
+<link rel="stylesheet" href="shared/play.css">
+<style>
+.touch {min-height:calc(100svh - 36px); display:flex; flex-direction:column; max-width:1280px; margin:auto; padding:clamp(12px,3.5vw,44px); gap:clamp(14px,2.3vw,28px)}
+.touch-header {display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0}
+.identity {display:flex; align-items:center; gap:11px; min-width:0}
+.avatar {width:40px; height:40px; display:grid; place-items:center; flex:none; color:#fbede7; background:var(--coral); border-radius:50%; font-weight:800}
+.identity h1 {font-size:21px; line-height:1; letter-spacing:-.035em; margin:0 0 4px}
+.identity p {margin:0; color:var(--muted); font-size:12px; line-height:1.2; white-space:nowrap}
+.match-meta {text-align:right; white-space:nowrap}
+.match-meta strong {display:block; font-size:14px}
+.match-meta span {color:var(--muted); font-size:12px}
+.touch-game {flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(235px,295px); gap:clamp(12px,2.2vw,26px); align-items:start}
+.touch-board {min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:18px; overflow:hidden}
+.board-header {display:flex; min-height:57px; padding:6px 10px 6px 16px; align-items:center; gap:10px}
+.board-header strong {font-size:15px}
+.clock {font:700 12px/1 ui-monospace,monospace; color:var(--accent); white-space:nowrap}
+.board-header .zoom {margin-left:auto; background:transparent}
+.pan {position:relative; overflow-x:auto; overscroll-behavior-x:contain; touch-action:pan-x pan-y; scrollbar-color:var(--line) var(--panel); scrollbar-width:thin}
+.pan:focus-visible {outline:2px solid var(--accent); outline-offset:-3px}
+.pan[data-zoomed="true"] #board {width:max(656px,135%)}
+.action-tray {background:var(--tray); border:1px solid var(--line); border-radius:18px; display:grid; gap:12px; padding:15px}
+.action-tray h2,.sheet h2 {margin:0; letter-spacing:-.03em; font-size:19px; line-height:1.15}
+.tray-heading {display:flex; align-items:center; justify-content:space-between; gap:7px; min-height:25px}
+.front {color:var(--muted); font-size:12px; white-space:nowrap}
+.front span {color:var(--accent)}
+.touch-btn {min-height:44px; border:1px solid transparent; border-radius:10px; padding:0 10px; background:var(--button); color:var(--ink); font:650 13px/1.15 system-ui,sans-serif; cursor:pointer; touch-action:manipulation}
+.touch-btn:hover {border-color:var(--muted)}
+.touch-btn:focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+.direction-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px}
+.direction-grid button {min-height:53px; display:grid; place-content:center; padding:3px 1px; row-gap:3px}
+.direction-grid b {font-size:18px; line-height:1; font-weight:650}
+.direction-grid small {font-size:10px; color:var(--muted)}
+.direction-grid button[aria-pressed="true"] small {color:inherit}
+.action-pair {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
+.action-pair button span {margin-right:3px; font-size:15px}
+#commit {min-height:49px; border-radius:11px; background:var(--accent); color:var(--action-ink); font-size:15px}
+#commit:disabled {color:var(--muted); background:var(--button); opacity:1; cursor:default}
+.tray-menu {display:grid; grid-template-columns:1fr 1fr; gap:6px; border-top:1px solid var(--line); padding-top:5px}
+.tray-menu button {background:transparent; color:var(--ink)}
+.touch-btn[aria-pressed="true"] {border-color:var(--accent); color:var(--accent); background:var(--panel)}
+.sheet {position:fixed; inset:auto 0 0; margin:0 auto; width:min(100%,640px); max-width:100%; max-height:75svh; overflow:auto; background:var(--tray); color:var(--ink); padding:15px 16px max(18px,env(safe-area-inset-bottom)); border:1px solid var(--line); border-radius:20px 20px 0 0; box-shadow:0 -8px 36px #10204040}
+.sheet::backdrop {background:#1216229e}
+.sheet-heading {display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px}
+.sheet-heading button {min-width:49px; background:var(--button)}
+.sheet-actions {margin-top:10px; display:flex; justify-content:space-between; gap:12px; align-items:center}
+.sheet-actions p {margin:0; color:var(--muted); font-size:12px}
+.sheet ul {list-style:none; margin:0; padding:0}
+.sheet li {display:grid; grid-template-columns:34px 1fr; gap:8px; align-items:center; min-height:36px; border-top:1px solid var(--line); font-size:13px}
+.sheet li small {color:var(--muted); font:500 11px/1 ui-monospace,monospace}
+@media(min-width:761px) {
+  .touch-game {align-items:center}
+}
+@media(max-width:760px) {
+  .touch {max-width:550px; padding:12px 10px max(10px,env(safe-area-inset-bottom)); gap:12px}
+  .touch-header {padding:0 4px}
+  .touch-game {grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; gap:12px}
+  .touch-board {align-self:center}
+  .action-tray {align-self:end; gap:7px; padding:11px 10px 4px}
+  .action-tray h2 {font-size:17px}
+  .board-header {min-height:46px; padding:0 6px 0 12px}
+  .board-header strong {font-size:14px}
+}
+@media(max-width:350px) {
+  .touch {padding-inline:7px}
+  .avatar {width:34px; height:34px}
+  .identity {gap:7px}
+  .identity h1 {font-size:18px}
+}
+</style>
+</head>
+<body>
+<main class="touch">
+  <header class="touch-header">
+    <div class="identity">
+      <span class="avatar" aria-hidden="true">R</span>
+      <div><h1>Rook</h1><p>Coral · p17 ←</p></div>
+    </div>
+    <div class="match-meta"><strong>Bootstrap</strong><span>Round 17</span></div>
+  </header>
+  <div class="touch-game">
+    <section class="touch-board" aria-labelledby="board-title">
+      <header class="board-header">
+        <strong id="board-title">Battlefield</strong><span class="clock" data-time>t8</span>
+        <button class="touch-btn zoom" type="button" id="zoom" aria-controls="board-view" aria-pressed="false">Zoom board</button>
+      </header>
+      <div class="pan" id="board-view" tabindex="0" aria-label="Board view. Scroll horizontally when zoomed.">
+        <div id="board"></div>
+      </div>
+    </section>
+    <section class="action-tray" aria-labelledby="tray-title">
+      <div class="tray-heading"><h2 id="tray-title" aria-live="polite">Your move</h2><span class="front" title="Juno’s front reaches Rook’s key in four rounds"><span aria-hidden="true">▲</span> Front in 4</span></div>
+      <div class="direction-grid" aria-label="Movement">
+        <button class="touch-btn" type="button" data-action="North"><b aria-hidden="true">↑</b><small>North</small></button>
+        <button class="touch-btn" type="button" data-action="West"><b aria-hidden="true">←</b><small>West</small></button>
+        <button class="touch-btn" type="button" data-action="South"><b aria-hidden="true">↓</b><small>South</small></button>
+        <button class="touch-btn" type="button" data-action="East"><b aria-hidden="true">→</b><small>East</small></button>
+      </div>
+      <div class="action-pair">
+        <button class="touch-btn" type="button" data-action="Hold"><span aria-hidden="true">Ⅱ</span> Hold</button>
+        <button class="touch-btn" type="button" data-action="Invert"><span aria-hidden="true">↶</span> Turn around</button>
+      </div>
+      <button class="touch-btn" id="commit" type="button">Choose action</button>
+      <nav class="tray-menu" aria-label="Match history">
+        <button class="touch-btn" type="button" id="open-timeline" aria-haspopup="dialog">Timeline</button>
+        <button class="touch-btn" type="button" id="open-log" aria-haspopup="dialog">Activity log</button>
+      </nav>
+    </section>
+  </div>
+</main>
+<dialog class="sheet" id="timeline-sheet" aria-labelledby="timeline-title">
+  <header class="sheet-heading"><h2 id="timeline-title">World turns <span class="clock" data-time>t8</span></h2><form method="dialog"><button class="touch-btn">Close</button></form></header>
+  <div id="timeline"></div>
+  <div class="sheet-actions"><p>Tap or drag across the chart.</p><button class="touch-btn" type="button" id="return-live">Back to live</button></div>
+</dialog>
+<dialog class="sheet" id="log-sheet" aria-labelledby="log-title">
+  <header class="sheet-heading"><h2 id="log-title">Activity log</h2><form method="dialog"><button class="touch-btn">Close</button></form></header>
+  <ul id="log-items"></ul>
+</dialog>
+<script src="shared/fixture.js"></script>
+<script src="shared/board.js"></script>
+<script src="shared/play.js"></script>
+<script>
+const boardView = document.querySelector('#board-view');
+const zoomButton = document.querySelector('#zoom');
+const timelineSheet = document.querySelector('#timeline-sheet');
+const logSheet = document.querySelector('#log-sheet');
+const narrow = matchMedia('(max-width: 575px)');
+
+function zoomBoard(zoomed) {
+  boardView.dataset.zoomed = zoomed;
+  zoomButton.setAttribute('aria-pressed', zoomed);
+  zoomButton.textContent = zoomed ? 'Fit board' : 'Zoom board';
+  if (zoomed) {
+    const board = document.querySelector('#board');
+    boardView.scrollLeft = board.offsetWidth * (FIX.me.x + 0.5) / FIX.w - boardView.clientWidth / 2;
+  }
+}
+zoomBoard(narrow.matches);
+narrow.addEventListener('change', ({matches}) => zoomBoard(matches));
+zoomButton.addEventListener('click', () => zoomBoard(boardView.dataset.zoomed !== 'true'));
+document.querySelector('#open-timeline').addEventListener('click', () => timelineSheet.showModal());
+document.querySelector('#open-log').addEventListener('click', () => logSheet.showModal());
+document.querySelector('#return-live').addEventListener('click', () => {
+  window.showTurn(FIX.me.t);
+  timelineSheet.close();
+});
+
+for (const sheet of [timelineSheet, logSheet]) {
+  sheet.addEventListener('click', event => {
+    if (event.target !== sheet) return;
+    const rect = sheet.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) sheet.close();
+  });
+}
+document.addEventListener('choice', ({detail}) => {
+  document.querySelector('#tray-title').textContent = detail.committed ? 'Waiting for 3 players' : 'Your move';
+});
+</script>
+<script src="shared/nav.js"></script>
+</body>
+</html>

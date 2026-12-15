@@ -1,10 +1,4 @@
-# Keep the published site to the two things it serves. git archive honours these,
-# so tools/build_site.py exports only index.html and play/. Tags predating this
-# file export whole, which is right: a frozen version stays what it was.
-#
-# Allowlist: everything is ignored by default, then named paths are re-included.
-# A forgotten line here means a missing file in the site, which fails loudly,
-# rather than a leaked file, which fails silently.
+# Export only the landing page, game and build inputs.
 * export-ignore
 /index.html           -export-ignore
 /play                 -export-ignore
@@ -12,3 +6,5 @@
 /package.json         -export-ignore
 /package-lock.json    -export-ignore
 /tsconfig.json        -export-ignore
+
+/play/src/diagnostics.ts export-subst

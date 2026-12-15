@@ -2,10 +2,8 @@ import { COLORS } from './engine/index.js';
 import type { ActionOffer, Color, Dir, TurnEvent, Vec, View, ViewBody } from './engine/index.js';
 import { legIndexes } from './lanes.js';
 
-// Enough of SessionView to name players; keeps this module off the transport.
 export type NamedView = View & { names: Partial<Record<Color, string>> };
 
-export type RelativeDirection = 'matching' | 'opposing';
 export type Front = View['fronts'][number];
 
 export function plural(n: number, word: string): string {
@@ -16,17 +14,15 @@ export function nameOf(view: NamedView, color: Color): string {
   return view.names[color] || COLORS[color].name;
 }
 
-export function relativeDirection(view: NamedView, b: { dir: Dir }): RelativeDirection {
-  return b.dir === view.me.dir ? 'matching' : 'opposing';
+export function direction(b: { dir: Dir }) {
+  return b.dir === 1 ? 'forward' : 'backward';
 }
 
 export type Described = { color: Color; p: number; t: number; dir: Dir; live: boolean };
 
 export function describe(view: NamedView, b: Described): string {
-  const relation = relativeDirection(view, b) === 'matching'
-    ? 'same direction as you' : 'opposite direction from you';
   return nameOf(view, b.color) + ', index ' + b.p + ', world turn ' + b.t +
-    ', walking ' + (b.dir === 1 ? 'forward' : 'backward') + ', ' + relation +
+    ', walking ' + direction(b) +
     (b.live ? ', current' : '');
 }
 

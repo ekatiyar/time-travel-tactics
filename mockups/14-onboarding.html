@@ -69,11 +69,7 @@
 </style></head>
 <body><main class="mk-page" id="p14">
 <h1>Onboarding &amp; rule hints</h1>
-<p class="mk-lede">Nothing in the prototype teaches the game. A first-time player meets a board, four numbers, and a button
-called "Turn around in time". This direction adds three layers that cost nothing once learned: five coach marks on the first
-match, rule cards that appear the moment a rule first bites, and a permanent strip that reads this turn's six options as
-sentences.</p>
-<div class="mk-meta"><span class="req">UI req: timeline strip with each playhead and direction</span><span class="req">UI req: illegal moves and their reason on inspection</span><span class="req">UI req: personal-index gap for an inbound front</span><span>Open question: should a player see their own known future</span></div>
+<p class="mk-lede">Try the hints and tutorial for a first match.</p>
 
 <figure class="fig stage" id="fig1">
   <div class="frame stage" id="stage">
@@ -209,46 +205,8 @@ the player commits eight times in a minute. Suggested board: 9 × 7, no walls, t
   <li><b>Win.</b> One more backward step lands you at t0 beside your spawn holding the key. The win banner names the three conditions it just checked.<span class="sec">0:56 – 1:04 · teaches: the win condition, in full</span></li>
 </ol>
 
-<h2>Trade-offs</h2>
-<div class="mk-pc">
-  <div class="pro"><h3>Pros</h3><ul>
-    <li>The action strip is useful forever, not just on turn one, so the teaching layer is not dead weight after the first match.</li>
-    <li>Rule cards fire on a real event, which is when the rule is finally interesting. Nobody reads them up front.</li>
-    <li>Five coach marks is small enough to finish. The dot row shows that from the first card.</li>
-    <li>The tutorial is real turns on the real engine. No separate scripted mode to keep in sync with the rules.</li>
-  </ul></div>
-  <div class="con"><h3>Cons</h3><ul>
-    <li>Coach marks need stable anchors. Every layout change in <span class="mono">ui.tsx</span> can move a spotlight off its target.</li>
-    <li>Six sentences take more vertical room than a D-pad. On a phone the strip has to collapse to the picked action plus a count.</li>
-    <li>"Shown once" needs storage. Clearing site data restarts the lessons, and a shared device shows them to the wrong person.</li>
-    <li>The tutorial needs a scripted opponent, which is a second kind of session next to peer matches.</li>
-  </ul></div>
-</div>
-
-<h2>What it answers</h2>
-<div class="mk-prose">
-<p>Serves <strong>illegal moves and their reason on inspection</strong> from the opposite side to page 09: not on inspection but
-before you try, as a listed row with the reason attached. Restates <strong>the personal-index gap for an inbound front</strong>
-in a sentence a first-time player can act on. Uses the <strong>timeline strip with each playhead and direction</strong> as the
-subject of step 2 rather than assuming it is self-evident.</p>
-<p>It also brushes <strong>should a player see their own known future</strong>: the action strip already tells you the world turn
-you will land on, which is the smallest possible version of showing the future, and it does not feel like cheating.</p>
-<p>Leaves open: nothing here teaches erasure, restoration, cycles, or weapons, and the five-step frame will not stretch to cover
-them when they land.</p>
-</div>
-
-<h2>Cost</h2>
-<div class="mk-prose">
-<p><strong>S for the action strip</strong>, which is a map over <span class="mono">view.actions</span> into sentences, plus
-<span class="mono">style.css</span>. Nothing new from the engine: the offers already carry
-<span class="mono">action</span>, <span class="mono">t</span>, <span class="mono">x</span>, <span class="mono">y</span>,
-<span class="mono">move</span>, and <span class="mono">reason</span>.
-<strong>M for rule cards</strong>: each one needs a trigger predicate over the view plus a seen-flag in local storage.
-<strong>M to L for coach marks</strong>, mostly because anchoring to live DOM nodes wants refs and a small positioning
-helper, and the tutorial wants a scripted opponent inside <span class="mono">transport.ts</span> that never touches the network.</p>
-</div>
 </main>
-<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js"></script>
+<script src="shared/fixture.js"></script><script src="shared/board.js"></script><script src="shared/nav.js" data-theme></script>
 <script>
 (function(){
   var F = window.FIX, C = window.COLORS;
@@ -256,7 +214,6 @@ helper, and the tutorial wants a scripted opponent inside <span class="mono">tra
   document.getElementById('hpill').style.color = C.C.ink;
   document.getElementById('hme').textContent = 'index ' + F.me.p + ' · t' + F.me.t + ' · backward · (' + F.me.x + ',' + F.me.y + ')';
 
-  // Log: the last resolved meta-turn.
   var last = F.events.filter(function(e){ return e.turn === 16; });
   var lg = document.getElementById('logList');
   last.forEach(function(e){
@@ -273,7 +230,6 @@ helper, and the tutorial wants a scripted opponent inside <span class="mono">tra
   var api = MK.board(document.getElementById('board'), {focusT:F.me.t, lookBack:4, cell:36});
   MK.strip(document.getElementById('strip'), {focusT:F.me.t, lookBack:4});
 
-  // ---- coach marks
   var stage = document.getElementById('stage'), host = document.getElementById('board');
   function rel(el){ var a = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
     return {x:r.left - a.left, y:r.top - a.top, w:r.width, h:r.height}; }
@@ -307,7 +263,6 @@ helper, and the tutorial wants a scripted opponent inside <span class="mono">tra
   }
   layout(); window.addEventListener('resize', layout);
 
-  // ---- rule card art
   function svgAt(i){ return document.querySelectorAll('#p14 .rc .art svg')[i]; }
   function E(tag, a, t){ var n = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (var k in a) n.setAttribute(k, a[k]); if (t != null) n.textContent = t; return n; }
@@ -359,7 +314,6 @@ helper, and the tutorial wants a scripted opponent inside <span class="mono">tra
       fill:'var(--bad-br)'}, 'move, hold: no'));
   })();
 
-  // ---- action strip from FIX.actions
   var WORD = {W:['↑','Up'], A:['←','Left'], S:['↓','Down'], D:['→','Right'], H:['·','Hold'], I:['↺','Turn around']};
   var KEYS = {W:'W', A:'A', S:'S', D:'D', H:'Enter', I:'—'};
   function sentence(a, from){

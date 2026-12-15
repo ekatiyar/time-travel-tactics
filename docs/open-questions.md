@@ -1,36 +1,26 @@
 # Open questions
 
-## Game rules
+## Bootstrap and board balance
 
-- Is two indices per meta-turn the right front rate? It gives an index gap that matches turns remaining and a six-index cycle rhythm.
-- Do cycle windows create useful defense or stall games?
-- How should time charges branch the timeline? Does it need a cap on branches?
-- What rules govern mines and grenades when their owner is erased?
-- Should players see an opponent's horizon?
-- Should a player see their own known future?
-- Should the first boards be corridors, small grids, or both?
-- A grab overtaken by an older front keeps a real key until that front arrives. That is about half the world-turn gap in meta-turns: a grab at `t9` against a front started at `t3` on the same meta-turn holds for 4 meta-turns. Is that intended?
-- A steal with facing victims on several neighbouring tiles takes from the highest personal index. Should the thief choose instead?
-- On even boards the center (floor(w/2), floor(h/2)) is one tile closer to Purple's corner than to Coral's. Should boards be odd only?
-- Should walls be mirrored so every route to the center has the same length?
-- A 5x5 board with four players supports eight walls. Is the minimum size worth keeping?
+- A grab at `t9` can keep a usable key for four turns even if a front starts at `t3` in the same round. Should the key stay usable that long?
+- When several opponents expose a key to the same thief, should the thief choose a victim or keep taking from the highest personal index?
+- On even boards, Purple starts closer to the center than Coral. Should both dimensions be odd?
+- Should walls be mirrored to give each player the same shortest route to the center?
+- Should four-player games allow 5×5 boards with room for only eight walls?
 
-## UI
+## Visibility and controls
 
-- How should erasure and restoration fronts read on the board and strip?
-- An opponent front readout counts turns to their last body you can see, not their present. Is that clear enough at a glance?
-- What visual treatment distinguishes urgent threats without overloading player colours?
-- How should touch users inspect a history body?
-- Is a personal-index colour ramp needed for target value at a glance?
-- How should shooting and placed objects work in the controls?
+- Should players see opponents' horizons?
+- Is it clear that an opponent's front arrival time refers to their last visible body?
+- How should touch users inspect a recorded body?
 
-## Product
+## Future mechanics
 
-- What does a solo puzzle need to ask the player to achieve?
-- When is matchmaking worth building?
-- Which time mechanics and weapons should players be allowed to combine?
-
-## Technical
-
-- When should an authoritative server replace horizon trust?
-- What match format supports branching mechanics without losing deterministic replay?
+- Is two indices per turn the right speed for erasure and restoration fronts?
+- Do cycles create useful opportunities to defend or stall the match?
+- How should players identify threats, aim and place objects on the board?
+- What happens to mines and grenades when their owner is erased?
+- Which weapons and time mechanics can players combine?
+- How should time charges branch history? How many branches should a match allow, and how should a replay record them?
+- What should a solo puzzle ask the player to achieve?
+- When would matchmaking or server-enforced visibility be worth adding?
