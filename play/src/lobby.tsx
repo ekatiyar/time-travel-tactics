@@ -82,7 +82,7 @@ export function Lobby({ session, view, link, onNew, name, setName, creator, onRe
         {v.hostId && v.hostId === v.localId && !local && <p class="sec">You are hosting. You can choose any available seat.</p>}
       </div>
       <div class="lobby-preview"><BoardPreview board={preview} label="Board layout and fixed spawns" />
-        <p class="preview-summary">{v.w} × {v.h} · {v.walls.length} walls · <span class="mono">seed {v.seed}</span>{historical && ' · Saved turn ' + v.turn}</p>
+        <p class="preview-summary">{v.tag && 'Tag · '}{v.w} × {v.h} · {v.walls.length} walls · <span class="mono">seed {v.seed}</span>{historical && ' · Saved turn ' + v.turn}</p>
       </div>
     </div>
   </section>;
@@ -92,7 +92,7 @@ export function ResumePreview({ saved, resume, cancel }: { saved: SavedGame; res
   const { match, names } = saved, config = match.config();
   return <section id="resumePreview" class="card lobby-card">
     <h2>Saved game</h2>
-    <p>{config.mode === 'bootstrap' ? 'Bootstrap' : 'Sandbox'} · {config.w} × {config.h} · {config.wallPct}% walls · seed {config.seed}</p>
+    <p>{config.mode[0]!.toUpperCase() + config.mode.slice(1)} · {config.w} × {config.h} · {config.wallPct}% walls · seed {config.seed}</p>
     <p>{plural(match.currentTurn(), 'completed turn')}</p>
     <div class="lobby-preview"><BoardPreview board={previewBoard(config)} label="Saved board layout and spawns" /></div>
     <ul>{config.roster.map(c => <li key={c}><Swatch color={c} /> {names[c] ?? COLORS[c].name}</li>)}</ul>

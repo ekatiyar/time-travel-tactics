@@ -18,12 +18,12 @@ export function direction(b: { dir: Dir }) {
   return b.dir === 1 ? 'forward' : 'backward';
 }
 
-export type Described = { color: Color; p: number; t: number; dir: Dir; live: boolean };
+export type Described = { color: Color; p: number; t: number; dir: Dir; it?: boolean; live: boolean };
 
 export function describe(view: NamedView, b: Described): string {
   return nameOf(view, b.color) + ', index ' + b.p + ', world turn ' + b.t +
     ', walking ' + direction(b) +
-    (b.live ? ', current' : '');
+    (b.it ? ', It' : '') + (b.live ? ', current' : '');
 }
 
 export function frontText(view: NamedView, f: Front): string {
@@ -65,7 +65,7 @@ export function keyHolders(view: NamedView): Map<string, KeySideCount[]> {
   return out;
 }
 
-export type Token = Pick<ViewBody, 'color' | 'p' | 't' | 'dir' | 'live'> & {
+export type Token = Pick<ViewBody, 'color' | 'p' | 't' | 'dir' | 'live' | 'it'> & {
   leg: number; keySides: KeySideCount[];
 };
 
@@ -112,6 +112,7 @@ export function sceneAt(
         leg: legs.get(b.color + ':' + b.p) ?? 0,
         live: b.live, keySides: held.get(b.color + ':' + b.p) ?? []
       };
+      if (b.it !== undefined) token.it = b.it;
       const k = tile(b.x, b.y);
       const stack = byTile.get(k);
       if (stack) stack.tokens.push(token);

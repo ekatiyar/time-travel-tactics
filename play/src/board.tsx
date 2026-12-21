@@ -260,9 +260,10 @@ export function BoardPreview({ board, label = 'Board preview' }: { board: BoardP
   const cells = [];
   for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) {
     const key = tile(x, y), spawn = spawns.get(key);
+    const center = x === board.center[0] && y === board.center[1];
     cells.push(<div key={key} class="cell" style={staticTileStyle(walls.has(key), spawn)} data-spawn={spawn}>
-      {spawn && <span class="preview-spawn" style={{ color: COLORS[spawn].hex }}>{spawn}</span>}
-      {board.keyAtCenter && x === board.center[0] && y === board.center[1] && <i class="key-mark center" />}
+      {spawn && <span class={center ? 'preview-spawn it-ring' : 'preview-spawn'} style={{ color: COLORS[spawn].hex }}>{spawn}</span>}
+      {board.keyAtCenter && center && <i class="key-mark center" />}
     </div>);
   }
   return <div class="board-grid board-preview" role="img" aria-label={label}
@@ -322,7 +323,7 @@ function Cell(
           {dots.map((b) => (
             <div
               key={b.color + ':' + b.p}
-              class="trail"
+              class={b.it ? 'trail it-ring' : 'trail'}
               data-direction={direction(b)}
               style={{ '--body-color': COLORS[b.color].hex, opacity: op.get(b.t) }}
               title={describe(view, b)}
@@ -368,21 +369,25 @@ function Token({ view, stack }: { view: NamedView; stack: Stack }) {
   if (!first) return null;
   const c = COLORS[first.color];
   const many = sorted.length > 1;
+  const itCount = sorted.filter(b => b.it).length;
   const description = sorted.map((b) => describe(view, b)).join('\n');
   const fill = sorted.some(b => b.dir !== first.dir) ? 'mixed' : direction(first);
   const indices = sorted.length > 2
     ? sorted[0]!.p + ' … ' + sorted[sorted.length - 1]!.p
     : sorted.map((b) => b.p).join('·');
   return (
-    <div
-      class={'tok ' + (many ? 'tok-many' : 'tok-single')}
-      data-direction={fill}
-      style={{ '--body-color': c.hex, '--body-ink': c.ink }}
-      title={description}
-      aria-label={description}
-    >
-      <span class="tok-label">{indices}</span>
-    </div>
+    <>
+      <div
+        class={'tok ' + (many ? 'tok-many' : 'tok-single') + (itCount ? ' it-ring' : '')}
+        data-direction={fill}
+        style={{ '--body-color': c.hex, '--body-ink': c.ink }}
+        title={description}
+        aria-label={description}
+      >
+        <span class="tok-label" style={indices.length > 4 ? { fontSize: (100 / indices.length) + 'cqmin' } : undefined}>{indices}</span>
+      </div>
+      {many && itCount > 0 && <span class="it-count" aria-label={itCount + ' It'}>{itCount}</span>}
+    </>
   );
 }
 

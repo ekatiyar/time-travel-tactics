@@ -49,6 +49,28 @@ describe('instrumentAt: columns', () => {
     assert.equal(inst.fog, null);
     assert.equal(inst.colW, (inst.right - inst.left) / 5);
   });
+
+  it('shades the same locked turns on compact and expanded Tag charts', () => {
+    const options = { mode: 'tag', tag: { window: 10, finalTurn: 30, maxRounds: 60 } };
+    const view = held(13, options).view('C');
+    for (const expanded of [false, true]) {
+      const inst = instrumentAt(view, WIDTH, expanded);
+      assert.deepEqual(inst.locked, { x: inst.left, w: inst.colW, before: 1 });
+      assert.equal(inst.fog?.from, 14);
+      assert.ok(inst.x(0) < inst.locked.x + inst.locked.w);
+      assert.ok(inst.locked.x + inst.locked.w < inst.x(1));
+      assert.equal(inst.rows[0]?.legs[0]?.bodies[0]?.t, 0, 'locked history remains inspectable');
+      assert.equal(instrumentAt(held(11, options).view('C'), WIDTH, expanded).locked, null);
+    }
+  });
+
+  it('keeps locked history shading when a Tag match finishes', () => {
+    const view = held(13, { mode: 'tag', tag: { window: 10, finalTurn: 13, maxRounds: 60 } }).view('C');
+    const inst = instrumentAt(view, WIDTH);
+
+    assert.equal(inst.fog, null);
+    assert.deepEqual(inst.locked, { x: inst.left, w: inst.colW, before: 1 });
+  });
 });
 
 describe('instrumentAt: ticks', () => {

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { COLORS } from './engine/index.js';
+import { COLORS, type ViewBody } from './engine/index.js';
 import { chartHeight, instrumentAt } from './instrument.js';
 import { describe, direction, frontText, nameOf, plural } from './scene.js';
 import type { SessionView } from './session.js';
@@ -39,9 +39,25 @@ export function Timeline(props: TimelineProps) {
 }
 
 function Chart({ view, focusT: focus, lookBack, width, expanded, onScrub }: TimelineProps & {width: number}) {
-  const { height: H, horizon, colW, x, ticks, fog, left, right, top, bottom, rows } =
+  const { height: H, horizon, colW, x, ticks, fog, locked, left, right, top, bottom, rows } =
     useMemo(() => instrumentAt(view, width, expanded), [view, width, expanded]);
   const lo = Math.max(0, focus - lookBack);
+
+  function marker(b: ViewBody, y: number) {
+    const hex = COLORS[b.color].hex;
+    const radius = b.live ? (expanded ? 5.5 : 4) : (expanded ? 3.5 : 2.5);
+    return (
+      <g key={b.p}>
+        {b.it && <circle class="it-ring" cx={x(b.t)} cy={y} r={radius + (b.live ? 3 : 2)}
+          stroke="var(--it)" stroke-width="1.5" fill="none" pointer-events="none" />}
+        <circle class={b.live ? 'time-head' : undefined} data-direction={direction(b)}
+          cx={x(b.t)} cy={y} r={radius} fill={b.dir === 1 ? hex : 'var(--surface-1)'}
+          stroke={hex} stroke-width={b.live ? 2.5 : expanded ? 1.5 : 1}>
+          <title>{describe(view, b)}</title>
+        </circle>
+      </g>
+    );
+  }
 
   function scrub(e: JSX.TargetedPointerEvent<SVGSVGElement>) {
     const svg = e.currentTarget;
@@ -62,10 +78,16 @@ function Chart({ view, focusT: focus, lookBack, width, expanded, onScrub }: Time
         </pattern>
         {/* Names are player-supplied, so the label block is clipped to its gutter. */}
         <clipPath id="tl-gutter">
-          <rect x="0" y="0" width={left - 5} height={H} />
+          <rect x="0" y="0" width={left - (view.tag ? 39 : 5)} height={H} />
         </clipPath>
       </defs>
 
+      {locked && (
+        <rect class="locked-history" x={locked.x} y={top} width={locked.w} height={bottom - top}
+          fill="var(--text-muted)" fill-opacity="0.28">
+          <title>{locked.before === 1 ? 'Locked · t0' : 'Locked · t0–t' + (locked.before - 1)}</title>
+        </rect>
+      )}
       <rect x={x(lo) - colW / 2} y={top} width={colW * (focus - lo + 1)} height={bottom - top}
         fill="var(--text-secondary)" opacity="0.07" />
       <rect x={x(focus) - colW / 2} y={top} width={Math.max(colW, 2)} height={bottom - top}
@@ -94,7 +116,6 @@ function Chart({ view, focusT: focus, lookBack, width, expanded, onScrub }: Time
         const newest = r.live ?? lastLeg?.bodies[lastLeg.bodies.length - 1] ?? null;
         const live = r.live;
         const liveY = laneY(r.legs.find((leg) => live && leg.bodies.includes(live))?.lane ?? 0);
-        const forward = live?.dir === 1;
         const fronts = view.fronts.filter(f => f.color === r.color && f.t <= horizon);
         return (
           <g class="history-row" key={r.color} style={{ transform: `translateY(${r.top}px)` }}>
@@ -125,12 +146,13 @@ function Chart({ view, focusT: focus, lookBack, width, expanded, onScrub }: Time
               )}
             </g>
 
-            {!expanded && view.bodies.map(b => b.color === r.color && !b.live && (
-              <circle key={b.p} cx={x(b.t)} cy={laneY(0) - 3 * b.dir} r="2.5"
-                stroke={hex} fill={b.dir === 1 ? hex : 'var(--surface-1)'}>
-                <title>{describe(view, b)}</title>
-              </circle>
-            ))}
+            {view.tag && (
+              <text class="tag-score" data-color={r.color} x={left - 9} y={laneY(0) + (expanded ? 0 : 4)}
+                text-anchor="end" aria-label={nameOf(view, r.color) + ' score ' + view.tag.scores[r.color]}>
+                {view.tag.scores[r.color]}
+              </text>
+            )}
+            {!expanded && view.bodies.map(b => b.color === r.color && !b.live && marker(b, laneY(0) - 3 * b.dir))}
             {expanded && r.legs.map((leg, j) => {
               const ly = laneY(leg.lane);
               const first = leg.bodies[0]!;
@@ -162,22 +184,12 @@ function Chart({ view, focusT: focus, lookBack, width, expanded, onScrub }: Time
                       fill="none" stroke={hex} stroke-width="2.5" opacity={fade}
                     />
                   ) : null}
-                  {leg.bodies.map(b => !b.live && (
-                    <circle key={b.p} cx={x(b.t)} cy={ly} r="3.5"
-                      fill={b.dir === 1 ? hex : 'var(--surface-1)'} stroke={hex} stroke-width="1.5">
-                      <title>{describe(view, b)}</title>
-                    </circle>
-                  ))}
+                  {leg.bodies.map(b => !b.live && marker(b, ly))}
                 </g>
               );
             })}
 
-            {live && (
-              <circle class="time-head" data-direction={direction(live)} cx={x(live.t)} cy={liveY}
-                r={expanded ? 5.5 : 4} fill={forward ? hex : 'var(--surface-1)'} stroke={hex} stroke-width="2.5">
-                <title>{describe(view, live)}</title>
-              </circle>
-            )}
+            {live && marker(live, liveY)}
             {fronts.map((f, index) => (
               <g key={index} class="front-tick" fill={hex} aria-label={frontText(view, f)}
                 transform={`translate(${x(f.t)},${expanded ? 4 : 8})`}>

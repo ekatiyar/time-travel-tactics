@@ -63,6 +63,7 @@ async function open(page: Page, opts: Options = {}) {
 
 const INVITE = 'join=9cf1ab37000102030405060708090a0b';
 const SAVED = 'X1:M2:sandbox:5x5:0:tst:CP|CHPH|C~Rook,P~Vale';
+const BISHOP_STEALS = { C: 'DHHHHHH', P: 'HHHIAWI' };
 
 async function waitForRoom(page: Page) {
   await expect.poll(() => page.evaluate(() => typeof window.__tbtt.views)).toBe('function');
@@ -149,6 +150,14 @@ async function resolveTurn(page: Page, turn: number, mine: string, theirs: strin
   await finishTurn();
   await expect(page.locator('#phaseShare')).toBeHidden();
   if (await page.locator('#phaseOver').isHidden()) await expect(page.locator('#btnCommit')).toBeEnabled();
+}
+
+// Bishop inverts forward on the center to steal from a recorded Rook.
+async function playToKeySteal(page: Page) {
+  await startBootstrap(page);
+  for (let turn = 0; turn < BISHOP_STEALS.C.length; turn++) {
+    await resolveTurn(page, turn, BISHOP_STEALS.C[turn]!, BISHOP_STEALS.P[turn]!);
+  }
 }
 
 test.describe('setup screen', () => {
@@ -1698,16 +1707,6 @@ test.describe('turn animation', () => {
     await expect(thief).toHaveAttribute('data-motion', 'slide');
   });
 
-  // Bishop steals from a recorded Rook, starting a key front.
-  async function playToKeySteal(page: Page) {
-    await startBootstrap(page);
-    const mine = ['D', 'H', 'H', 'H', 'H', 'H'];
-    const theirs = ['H', 'H', 'H', 'I', 'A', 'W'];
-    for (let turn = 0; turn < mine.length; turn++) {
-      await resolveTurn(page, turn, mine[turn]!, theirs[turn]!);
-    }
-  }
-
   test('a front keeps its element as the world turn advances', async ({ page }) => {
     await playToKeySteal(page);
 
@@ -1715,7 +1714,7 @@ test.describe('turn animation', () => {
     await expect(front).toHaveAttribute('data-key', 'P#0');
     await front.evaluate((el) => { (el as HTMLElement & { tag?: number }).tag = 7; });
 
-    await resolveTurn(page, 6, 'D', 'H');
+    await resolveTurn(page, BISHOP_STEALS.C.length, 'D', 'H');
     await expect(front).toHaveAttribute('data-key', 'P#0');
     expect(await front.evaluate((el) => (el as HTMLElement & { tag?: number }).tag)).toBe(7);
   });
@@ -1764,8 +1763,8 @@ test.describe('bootstrap', () => {
   ]) {
     test(`shared victory names every winner for viewer ${viewer}`, async ({ page }) => {
       const match = Match.fromConfig({ mode: 'bootstrap', w: 7, h: 7, wallPct: 0, seed: 'test', roster });
-      const coral = 'DDHHDHAIHHSAAHH';
-      const purple = 'WWAWDDSISSHHHHH';
+      const coral = 'DDHHDHAIHHSIIAAHH';
+      const purple = 'WWAWDDSIIISSHHHHH';
       script(match, { C: coral, P: purple, ...(viewer === 'T' ? { T: 'H'.repeat(coral.length) } : {}) });
       const exported = match.export({ C: 'Rook', P: 'Bishop', T: 'Knight' });
       await open(page, { peers: viewer === 'T' ? ['stub-peer', 'stub-peer-2'] : ['stub-peer'],
@@ -1773,7 +1772,7 @@ test.describe('bootstrap', () => {
       await sitDown(page, claim);
       await expect(page.locator('#phaseOver')).toBeVisible();
       await expect(page.locator('#phaseOver')).toHaveText(text);
-      await expect(page.locator('#turnInfo')).toHaveText(text + ' at turn 15');
+      await expect(page.locator('#turnInfo')).toHaveText(text + ' at turn 17');
       await expect(page.locator('#btnCommit')).toBeHidden();
     });
   }
@@ -1803,26 +1802,21 @@ test.describe('bootstrap', () => {
 
   test('shows the number of key incarnations on each side', async ({ page }) => {
     await resume(page,
-      'X1:M2:bootstrap:7x7:0:test:CP|CDPH,CSPH,CSPH,CIPH,CDPH,CAPH|C~Rook,P~Vale');
+      'X1:M2:bootstrap:7x7:0:test:CP|CDPH,CSPH,CSPH,CIPH,CDPH,CAPH,CIPH|C~Rook,P~Vale');
 
     const mark = page.locator('#board .key-mark[data-side="1,0"]');
     await expect(mark).toHaveCount(1);
-    await expect(mark).toHaveAttribute('data-count', '2');
-    await expect(mark).toHaveAttribute('aria-label', '2 keys on side 1,0');
+    await expect(mark).toHaveAttribute('data-count', '3');
+    await expect(mark).toHaveAttribute('aria-label', '3 keys on side 1,0');
   });
 
   test('a steal from a recorded body shows a front until it reaches the holder', async ({ page }) => {
-    await startBootstrap(page);
-    const mine = ['D', 'H', 'H', 'H', 'H', 'H'];
-    const theirs = ['H', 'H', 'H', 'I', 'A', 'W'];
-    for (let turn = 0; turn < mine.length; turn++) {
-      await resolveTurn(page, turn, mine[turn]!, theirs[turn]!);
-    }
+    await playToKeySteal(page);
 
     await page.locator('#logToggle').click();
     await expect(page.locator('#log')).toContainText('Bishop took the key from Rook at (2,2) t1');
     await page.keyboard.press('Escape');
-    const title = 'reaches you in 3 turns';
+    const title = 'reaches you in 4 turns';
     const front = page.locator('#board .frontslot');
     await expect(front).toHaveCount(1);
     await expect(front.locator('.front-mark')).toHaveAttribute('title', title);
@@ -1839,7 +1833,7 @@ test.describe('bootstrap', () => {
     await expect(tick.locator('title')).toHaveText(title);
     await expect(page.locator('#strip .front-eta')).toHaveCount(0);
     await page.locator('#timelineToggle').click();
-    await expect(page.locator('#instrument .front-eta')).toHaveText('3');
+    await expect(page.locator('#instrument .front-eta')).toHaveText('4');
 
     const keyMark = page.locator('#board .key-mark');
     await expect(keyMark).toHaveCount(1);
@@ -1847,7 +1841,10 @@ test.describe('bootstrap', () => {
   });
 
   test('the timeline hides a front beyond the viewer’s horizon', async ({ page }) => {
-    const saved = 'X1:M2:bootstrap:5x5:0:tst:CPT|CDPHTI,CHPHTI,CHPHTI,CHPITI,CHPATI,CHPWTI|C~Rook,P~Bishop,T~Knight';
+    const match = Match.fromConfig({ mode: 'bootstrap', w: 5, h: 5, wallPct: 0, seed: 'tst', roster: ['C', 'P', 'T'] });
+    script(match, { ...BISHOP_STEALS, T: 'I'.repeat(BISHOP_STEALS.C.length) });
+    expect(match.view('C').fronts).toMatchObject([{ color: 'P', t: 3 }]);
+    const saved = match.export({ C: 'Rook', P: 'Bishop', T: 'Knight' });
     await open(page, { peers: ['stub-peer', 'stub-peer-2'], fragment: 'resume=' + encodeURIComponent(saved) });
     await sitDown(page, 'Teal');
     await expect(page.locator('#strip .front-tick')).toHaveCount(0);
@@ -1881,6 +1878,109 @@ test.describe('bootstrap', () => {
     await expect(at(1, 1)).toHaveAttribute('data-spawn', 'C');
     await expect(at(3, 3)).toHaveAttribute('data-spawn', 'P');
     await expect(page.locator('#board .cell[data-spawn]')).toHaveCount(2);
+  });
+});
+
+test.describe('Tag', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('validates advanced settings and carries the seeded preview into play', async ({ page }) => {
+    await open(page, { remoteName: 'Vale' });
+    await fillMatch(page, { mode: 'tag', seed: 'tag1' });
+    const window = page.getByRole('spinbutton', { name: 'Minimum window', exact: true });
+    const final = page.getByRole('spinbutton', { name: 'Final world turn', exact: true });
+    const rounds = page.getByRole('spinbutton', { name: 'Max rounds', exact: true });
+    await expect(window).toHaveValue('10');
+    await expect(final).toHaveValue('30');
+    await expect(rounds).toHaveValue('60');
+    await window.fill('0');
+    await expect(page.locator('#btnMake')).toBeDisabled();
+    await window.fill('2');
+    await final.fill('2');
+    await rounds.fill('10');
+
+    const preview = page.locator('.preview-panel > .board-preview .cell');
+    await expect(preview).toHaveCount(25);
+    await expect(preview.nth(12)).toHaveAttribute('data-spawn', 'C');
+    await expect(preview.nth(12).locator('.preview-spawn.it-ring')).toHaveCount(1);
+    const tiles = await boardTiles(preview);
+    await page.locator('#btnMake').click();
+    const lobby = page.locator('.lobby-preview .board-preview .cell');
+    await expect(lobby.nth(12).locator('.preview-spawn.it-ring')).toHaveCount(1);
+    expect(await boardTiles(lobby)).toEqual(tiles);
+    await sitDown(page);
+    expect(await boardTiles(page.locator('#board .cell'))).toEqual(tiles);
+
+    const ring = page.locator('#board .tok.it-ring');
+    await expect(ring).toHaveCount(1);
+    await expect(page.locator('#board [data-tile="2,2"] .tok.it-ring')).toHaveCount(1);
+    await resolveTurn(page, 0, 'H', 'W');
+    await expect(ring).toHaveCount(1);
+    await expect(page.locator('#board [data-tile="3,2"] .tok.it-ring')).toHaveCount(1);
+    await expect(page.locator('#strip .tag-score[data-color="P"]')).toHaveText('1');
+    await resolveTurn(page, 1, 'H', 'H');
+    await expect(page.locator('#phaseOver')).toContainText('Vale won');
+    await expect(page.locator('#strip .tag-score[data-color="C"]')).toHaveText('2');
+  });
+
+  test('shows It stack counts and preserves the mixed direction marker', async ({ page }) => {
+    const m = Match.fromConfig({ mode: 'tag', w: 5, h: 5, wallPct: 0, seed: 'tag1', roster: ['C', 'P'] });
+    script(m, { C: 'HI', P: 'HH' });
+    await resume(page, m.export({ C: 'Rook', P: 'Vale' }));
+
+    const stack = page.locator('#board .tokslot[data-tile="2,2"]');
+    await expect(stack.locator('.tok.it-ring')).toHaveAttribute('data-direction', 'mixed');
+    await expect(stack.locator('.it-count')).toHaveText('2');
+    await expect(page.locator('#strip .tag-score[data-color="C"]')).toHaveText('3');
+    await page.locator('#timelineToggle').click();
+    await expect(page.locator('#instrument .tag-score[data-color="C"]')).toHaveText('3');
+  });
+
+  test('distinguishes being It now from sharing a tile with an earlier It body', async ({ page }) => {
+    const m = Match.fromConfig({ mode: 'tag', w: 5, h: 5, wallPct: 0, seed: 'tag', roster: ['C', 'P'] });
+    script(m, { C: 'D', P: 'H' });
+    await resume(page, m.export({ C: 'Rook', P: 'Vale' }));
+    await expect(page.locator('#youAre .it-ring')).toHaveCount(1);
+    await resolveTurn(page, 1, 'I', 'H');
+    await expect(page.locator('#youAre .it-ring')).toHaveCount(0);
+    await expect(page.locator('#board [data-tile="2,1"] .it-count')).toHaveText('1');
+    await expect(page.locator('#strip .tag-score[data-color="C"]')).toHaveText('1');
+  });
+
+  test('shades the actual lock in both timeline views and keeps it inspectable', async ({ page }) => {
+    const m = Match.fromConfig({ mode: 'tag', w: 5, h: 5, wallPct: 0, seed: 'tag1', roster: ['C', 'P'],
+      tag: { window: 1, finalTurn: 30, maxRounds: 60 } });
+    script(m, { C: 'HI', P: 'HH' });
+    await resume(page, m.export({ C: 'Rook', P: 'Vale' }));
+    await expect(action(page, 'H')).toBeDisabled();
+    await expect(action(page, 'I')).toBeEnabled();
+    await expect(page.locator('#board .cell[data-act]')).toHaveCount(0);
+    await expect(page.locator('#strip .locked-history')).toHaveCount(0);
+
+    await resolveTurn(page, 2, 'I', 'H');
+
+    await expect(action(page, 'H')).toBeEnabled();
+    await expect(action(page, 'I')).toBeDisabled();
+    async function lockedColumn(chart: Locator) {
+      const lock = chart.locator('.locked-history');
+      await expect(lock).toHaveCount(1);
+      await expect(chart.locator('rect[fill="url(#tl-fog)"]')).toHaveCount(1);
+      const columns = await chartColumns(chart);
+      const shade = await lock.boundingBox();
+      expect(shade).not.toBeNull();
+      expect(columns).toHaveLength(2);
+      expect(shade!.x).toBeLessThan(columns[0]!.x);
+      expect(shade!.x + shade!.width).toBeGreaterThan(columns[0]!.x);
+      expect(shade!.x + shade!.width).toBeLessThan(columns[1]!.x);
+      return columns[0]!;
+    }
+
+    await lockedColumn(page.locator('#strip svg'));
+    await page.locator('#timelineToggle').click();
+    const column = await lockedColumn(page.locator('#instrument svg'));
+    await page.mouse.click(column.x, column.y);
+    await expect(page.locator('#slo')).toHaveText('t0');
+    await expect(page.locator('#board [data-tile="2,2"] .tok.it-ring')).toHaveCount(1);
   });
 });
 

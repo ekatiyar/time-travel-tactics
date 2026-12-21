@@ -120,6 +120,20 @@ describe('sceneAt: tokens', () => {
     assert.deepEqual(holder?.keySides, [{ side: [1, 0], count: 1 }], 'the side points at the center');
     assert.deepEqual(other?.keySides, []);
   });
+
+  it('preserves It separately from direction and liveness in a stack', () => {
+    const m = match({ mode: 'tag', w: 5, h: 5, seed: 'tag' });
+    run(m, { C: 'DI', P: 'HH' });
+    const v = named(m, 'C', { C: 'Rook' });
+    const scene = sceneAt(v, 1, 3, false);
+    const stack = stackAt(scene, 2, 1);
+
+    assert.deepEqual(stack.tokens.map(({ p, dir, live, it }) => [p, dir, live, it]), [
+      [1, 1, false, true], [2, -1, true, false]
+    ]);
+    assert.equal(describeBody(v, stack.tokens[0]!), 'Rook, index 1, world turn 1, walking forward, It');
+    assert.equal(describeBody(v, stack.tokens[1]!), 'Rook, index 2, world turn 1, walking backward, current');
+  });
 });
 
 describe('sceneAt: stacks', () => {
@@ -269,19 +283,19 @@ describe('sceneAt: fronts', () => {
     assert.equal(front.t, 6);
 
     assert.deepEqual(sceneAt(v, 6, 9, false).fronts, [
-      { key: 'C#0', color: 'C', x: front.x, y: front.y, nth: 0, text: 'reaches you in 3 turns' }
+      { key: 'C#0', color: 'C', x: front.x, y: front.y, nth: 0, text: 'reaches you in 4 turns' }
     ]);
     assert.equal(sceneAt(v, 7, 9, false).fronts[0]?.key, 'C#0', 'the key is the same element');
-    assert.equal(sceneAt(v, 9, 9, false).fronts[0]?.text, 'reaches you in 3 turns');
+    assert.equal(sceneAt(v, 10, 9, false).fronts[0]?.text, 'reaches you in 4 turns');
   });
 
   it('slides a front to the tile its tape event reached', () => {
     const m = match({ mode: 'bootstrap' });
     run(m, RECORDED_BODY_STEAL);
-    const prev = sceneAt(named(m, 'P'), 9, 9, false);
+    const prev = sceneAt(named(m, 'P'), 10, 9, false);
     const turn = m.currentTurn();
     run(m, { C: 'H', P: 'H' });
-    const next = sceneAt(named(m, 'P'), 10, 9, false);
+    const next = sceneAt(named(m, 'P'), 11, 9, false);
 
     assert.deepEqual(prev.fronts.map((f) => [f.key, f.x, f.y]), [['C#0', 6, 2]]);
     assert.deepEqual(next.fronts.map((f) => [f.key, f.x, f.y]), [['C#0', 6, 4]]);
@@ -308,7 +322,7 @@ describe('sceneAt: fronts', () => {
     const front = v.fronts[0]!;
     v.fronts = [front, { ...front }];
 
-    assert.deepEqual(sceneAt(v, 9, 9, false).fronts.map((f) => [f.key, f.nth]), [
+    assert.deepEqual(sceneAt(v, 10, 9, false).fronts.map((f) => [f.key, f.nth]), [
       ['C#0', 0],
       ['C#1', 1]
     ]);

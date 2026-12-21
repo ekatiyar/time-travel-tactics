@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
-import { Match, previewBoard, type ConfigInput } from './engine/index.js';
+import { Match, previewBoard, TAG_DEFAULTS, type ConfigInput, type TagSettings } from './engine/index.js';
 import { BoardPreview } from './board.js';
 
 function randomSeed(): string {
@@ -9,14 +9,16 @@ function messageOf(e: unknown): string {
   return e instanceof Error && e.message ? e.message : String(e);
 }
 
-type Form = { mode: string; w: string; h: string; wallPct: string; roster: string };
+type Form = { mode: string; w: string; h: string; wallPct: string; roster: string } & Record<keyof TagSettings, string>;
+const TAG_FIELDS = [['window', 'Minimum window'], ['finalTurn', 'Final world turn'], ['maxRounds', 'Max rounds']] as const;
 const SIZES = [{ name: 'Small', w: 9, h: 7 }, { name: 'Standard', w: 16, h: 9 }, { name: 'Large', w: 24, h: 13 }];
 
 export function SetupCard({ onMatch, initialError }: { onMatch: (m: Match) => void; initialError: string }) {
   const [seeds, setSeeds] = useState(() => [randomSeed(), randomSeed(), randomSeed()]);
   const [selected, setSelected] = useState(0);
   const [form, setForm] = useState<Form>(() => ({
-    mode: 'bootstrap', w: '16', h: '9', wallPct: '11', roster: 'CP'
+    mode: 'bootstrap', w: '16', h: '9', wallPct: '11', roster: 'CP',
+    window: String(TAG_DEFAULTS.window), finalTurn: String(TAG_DEFAULTS.finalTurn), maxRounds: String(TAG_DEFAULTS.maxRounds)
   }));
   const [error, setError] = useState(initialError);
   const [wallNotice, setWallNotice] = useState('');
@@ -28,6 +30,9 @@ export function SetupCard({ onMatch, initialError }: { onMatch: (m: Match) => vo
       }
       const config: ConfigInput = { mode: form.mode, w: +form.w, h: +form.h, wallPct: +form.wallPct,
         seed: seed.trim(), roster: form.roster.split('') };
+      if (form.mode === 'tag') {
+        config.tag = { window: +form.window, finalTurn: +form.finalTurn, maxRounds: +form.maxRounds };
+      }
       const board = previewBoard(config);
       config.wallPct = Math.min(config.wallPct, board.maxWallPct);
       const candidates = seeds.map((seed, i) => {
@@ -70,8 +75,11 @@ export function SetupCard({ onMatch, initialError }: { onMatch: (m: Match) => vo
           <button data-mode="bootstrap" aria-pressed={form.mode === 'bootstrap'} class="mode-card" onClick={() => update('mode', 'bootstrap')}>
             <strong>Bootstrap</strong><span>Bring the key home to t0.</span>
           </button>
+          <button data-mode="tag" aria-pressed={form.mode === 'tag'} class="mode-card" onClick={() => update('mode', 'tag')}>
+            <strong>Tag</strong><span>Spend the least time as It.</span>
+          </button>
           <button data-mode="sandbox" aria-pressed={form.mode === 'sandbox'} class="mode-card" onClick={() => update('mode', 'sandbox')}>
-            <strong>Sandbox</strong><span>Practice movement and inversion.</span>
+            <strong>Sandbox</strong><span>Practice moving and inverting.</span>
           </button>
         </div>
         <h2 class="players-heading">Board size {!preset && <span class="mono">· Custom</span>}</h2>
@@ -96,6 +104,11 @@ export function SetupCard({ onMatch, initialError }: { onMatch: (m: Match) => vo
             </div>
             <div>
               <label class="f">Seed <input id="fSeed" type="text" maxLength={24} value={seed} onInput={input('seed')} /></label>
+              {form.mode === 'tag' && TAG_FIELDS.map(([key, label]) => (
+                <label class="f" key={key}>{label}
+                  <input type="number" min="1" max="999" step="1" value={form[key]} onInput={input(key)} />
+                </label>
+              ))}
             </div>
           </div>
         </details>

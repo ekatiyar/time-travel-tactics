@@ -41,12 +41,9 @@ function Legend({ view }: { view: SessionView }) {
         <span><i class="direction-key mixed" />mixed directions</span>
       </div>
       <div>
-        {view.mode === 'bootstrap' && (
-          <Fragment>
-            <span><i class="key-key" />key</span>
-            <span><i class="front-key" />front</span>
-          </Fragment>
-        )}
+        {view.mode === 'bootstrap' && <span><i class="key-key" />key</span>}
+        {view.tag && <span><i class="it-key" />It</span>}
+        {view.mode !== 'sandbox' && <span><i class="front-key" />front</span>}
         <span><i class="spawn-key" />spawn</span>
         <span>
           <i class="sw" style="width:6px;height:6px;background:var(--text-muted);opacity:.4" />
@@ -165,6 +162,8 @@ export function PlayScreen({ session, view, link, onNew, theme, onTheme }: PlayP
   const focusT = Math.min(scrub && scrub.turn === v.turn ? scrub.t : v.me.t, v.me.horizon);
   const done = !v.uncommitted.includes(v.me.color);
   const over = v.outcome.status !== 'running';
+  const forced = !over && v.actions.every(a => a.reason !== null);
+  const it = v.tag && v.bodies.some(b => b.color === v.me.color && b.live && b.it);
   const reasons = new Map(v.actions.map(o => [o.action, o.reason]));
 
   useEffect(() => {
@@ -272,7 +271,8 @@ export function PlayScreen({ session, view, link, onNew, theme, onTheme }: PlayP
     <div id="play" class="play">
       <div class="hud">
         <strong id="youAre">
-          <span class="pill" style={{ background: c.hex, color: c.ink }}>{nameOf(v, v.me.color)}</span>
+          <span class={it ? 'pill it-ring' : 'pill'} title={it ? 'It' : undefined}
+            style={{ background: c.hex, color: c.ink }}>{nameOf(v, v.me.color)}</span>
         </strong>
         <span id="youAt" class="mono">
           p{v.me.p} · t{v.me.t} · {direction(v.me)}
@@ -335,7 +335,7 @@ export function PlayScreen({ session, view, link, onNew, theme, onTheme }: PlayP
           <div id="actions">
             {over ? <div id="phaseOver"><h3>{outcomeText(v)}</h3></div> : <>
               <Dots view={v} />
-              {done ? <div id="phaseShare">
+              {forced ? <span class="mono">Stuck</span> : done ? <div id="phaseShare">
                 <button id="btnUndo" disabled={!v.canChange} onClick={undo}>Change my action</button>
               </div> : <div id="phasePick">
                 {(['H', 'I'] as const).map(a => (

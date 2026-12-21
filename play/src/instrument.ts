@@ -38,7 +38,7 @@ export type Instrument = {
   colW: number;
   x: (t: number) => number;
   ticks: number[];
-  // Unexplored turns continue beyond the horizon while the match is running.
+  locked: { x: number; w: number; before: number } | null;
   fog: { x: number; w: number; from: number } | null;
   left: number;
   right: number;
@@ -51,7 +51,8 @@ export function instrumentAt(view: View, width: number, expanded = true): Instru
   const horizon = Math.max(0, view.me.horizon);
   const running = view.outcome.status === 'running';
 
-  const left = GUTTER;
+  const left = GUTTER + (view.tag ? 34 : 0);
+  const before = view.tag?.lockedBefore ?? 0;
   const right = Math.max(width - RIGHT, left + 1);
   const colW = (right - left - (running ? Math.min(FOG_W, width / 8, (right - left) / 2) : 0)) / (horizon + 1);
   const x = (t: number): number => left + t * colW + colW / 2;
@@ -77,6 +78,7 @@ export function instrumentAt(view: View, width: number, expanded = true): Instru
     colW,
     x,
     ticks,
+    locked: before ? { x: left, w: colW * before, before } : null,
     fog: running ? { x: fogX, w: Math.max(0, right - fogX), from: horizon + 1 } : null,
     left,
     right,

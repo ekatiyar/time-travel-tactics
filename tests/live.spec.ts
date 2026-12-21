@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import type { Action } from '../play/src/engine/index.js';
-import { action, createMatch, stateHash } from './helpers/browser.js';
+import { action, createMatch, fillMatch, stateHash } from './helpers/browser.js';
 
 type Trace = { direction: 'sent' | 'received'; data: string; peer?: string | string[] };
 type Packet = {
@@ -230,6 +230,27 @@ test('a bootstrap win is reported on both sides over real relays', async ({ brow
   await playActions(a, b, 2, 'H', 'H', true);
   await expect(a.locator('#phaseOver h3')).toHaveText('You won');
   await expect(b.locator('#phaseOver h3')).toHaveText('Rook won');
+});
+
+test('Tag peers reach the same scores and win over real relays', async ({ browser }) => {
+  const a = await open(browser, 'A');
+  await fillMatch(a, { mode: 'tag', seed: 'tag1' });
+  await a.getByRole('spinbutton', { name: 'Final world turn', exact: true }).fill('2');
+  await a.locator('#btnMake').click();
+  const invite = await copyFragment(a, 'Copy invite link');
+  expect(invite).toMatch(INVITE);
+  const b = await open(browser, 'B', invite);
+  await Promise.all([readyAs(a, 'C', 'Rook'), readyAs(b, 'P', 'Vale')]);
+
+  await playActions(a, b, 0, 'H', 'W');
+  await playActions(a, b, 1, 'H', 'H', true);
+
+  await expect(a.locator('#phaseOver h3')).toHaveText('Vale won');
+  await expect(b.locator('#phaseOver h3')).toHaveText('You won');
+  for (const page of [a, b]) {
+    await expect(page.locator('#strip .tag-score[data-color="C"]')).toHaveText('2');
+    await expect(page.locator('#strip .tag-score[data-color="P"]')).toHaveText('1');
+  }
 });
 
 test('the surviving guest hosts and keeps its pending choice when Coral rejoins', async ({ browser }) => {
