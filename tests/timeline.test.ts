@@ -95,6 +95,45 @@ describe('Timeline: break on pass', () => {
   });
 });
 
+describe('Timeline: remembered steals', () => {
+  for (const rounds of [3, 6]) it(`restores in key order after a displacement lasting ${rounds} rounds`, () => {
+    const t = tl();
+    const advance = (rounds: number) => {
+      for (let i = 0; i < rounds; i++) t.advance(2);
+    };
+    t.record(0, 'carrier', T);
+    advance(8);
+    const later = t.record(16, 'later', metaTurn(28));
+    advance(3);
+    const earlier = t.record(10, 'earlier', metaTurn(31));
+    advance(3);
+    t.record(4, 'third', metaTurn(34));
+    advance(rounds);
+    t.record(2, 'fourth', metaTurn(34 + rounds));
+    advance(1);
+
+    reads(t, 16, earlier);
+    assert.equal(later.counts, false);
+    advance(1);
+    reads(t, 18, earlier);
+  });
+
+  it('does not invent a missed steal or resume a pickup over a different holder', () => {
+    const t = tl();
+    const carrier = t.record(2, 'carrier', T);
+    const pickup = t.record(6, 'pickup', T);
+    t.advance(2);
+    const earlier = t.record(4, 'earlier thief', metaTurn(21));
+    t.advance(2);
+    reads(t, 6, earlier);
+    t.record(3, 'last thief', metaTurn(22));
+    t.advance(2);
+    reads(t, 6, carrier);
+    assert.equal(pickup.counts, false);
+    assert.equal(t.events().length, 4);
+  });
+});
+
 describe('Timeline: frozen coverage', () => {
   it('prefers a counting event where coverage overlaps and falls back to the broken one', () => {
     const t = tl();
@@ -278,9 +317,9 @@ describe('Timeline: digest', () => {
     a.advance(2);
     const b = tl();
     b.record(3, 'b', T);
+    const c = b.record(5, 'c', T);
     b.advance(2);
-    b.record(5, 'c', T);
-    // The timelines differ only in whether c is counting.
+    c.counts = true;
     assert.deepEqual(fronts(a.events()), fronts(b.events()));
     assert.deepEqual(counting(a.events()), [true, false]);
     assert.deepEqual(counting(b.events()), [true, true]);

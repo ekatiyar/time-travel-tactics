@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { Match, isAction, isColor } from '../../play/src/engine/index.js';
 import type { Action, Color, ConfigInput, TurnEvent } from '../../play/src/engine/index.js';
 
-// On t4, Coral steals at (3,2) from Purple's recorded p4 body at (4,2).
-export const RECORDED_BODY_STEAL = { C: 'DDHHDHIAS', P: 'WWAWDDSSS' };
+// At t4, Coral inverts forward and steals from Purple's recorded p4 body at (4,2).
+export const RECORDED_BODY_STEAL = { C: 'DDHHDHIASI', P: 'WWAWDDSSSS' };
 
 export function match(overrides: Partial<ConfigInput> = {}): Match {
   return Match.fromConfig({ mode: 'sandbox', w: 7, h: 7, wallPct: 0, seed: 'test', roster: ['C', 'P'], ...overrides });

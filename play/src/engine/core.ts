@@ -4,7 +4,7 @@ import type {
   Outcome, Player, Players, Result, TurnContext, Vec, View, WorldTurn
 } from './types.js';
 import { fnv1a, mulberry32, short } from './hash.js';
-import { cellKey, centerOf, genWalls, normalizeConfig, spawnFor, tileKey, unkey } from './board.js';
+import { cellKey, centerOf, genWalls, normalizeConfig, matchSpawn, tileKey, unkey } from './board.js';
 import { Wire } from './wire.js';
 import { MODES } from './modes/index.js';
 
@@ -24,7 +24,9 @@ function hashState(
   byColor: Partial<Record<Color, Body[]>>, players: Players, roster: readonly Color[], digest: string
 ): string {
   const colors = roster.slice().sort();
-  const b = colors.flatMap(c => byColor[c]!).map((o) => o.color + o.p + ':' + o.t + ':' + o.x + ':' + o.y + ':' + o.dir).join(';');
+  const b = colors.flatMap(c => byColor[c]!).map(o =>
+    o.color + o.p + ':' + o.t + ':' + o.x + ':' + o.y + ':' + o.dir + (o.it ? '*' : '') + (o.escape ? '~' : '')
+  ).join(';');
   const p = colors.map((c) => {
     const pl = playerOf(players, c);
     return c + pl.dir + ':' + pl.t + ':' + pl.p;
@@ -66,19 +68,20 @@ export class Match {
   private constructor(config: ConfigInput) {
     const cfg = this.cfg = normalizeConfig(config);
     this.mode = MODES[cfg.mode];
-    this.modeState = this.mode.init(cfg);
     this.walls = genWalls(cfg);
     const players: Players = {}, spawns: Partial<Record<Color, Vec>> = {};
     for (const color of cfg.roster) {
-      const [x, y] = spawns[color] = spawnFor(color, cfg.w, cfg.h);
+      const [x, y] = spawns[color] = matchSpawn(cfg, color);
       const player: Player = { color, x, y, dir: 1, t: worldTurn(0), p: personalIndex(0), horizon: worldTurn(0), stuck: false };
       players[color] = player;
       this.byColor[color] = [];
       this.place(player);
     }
+    this.modeState = this.mode.init(cfg, this.bodies);
     this.ctx = {
       cfg, players, spawns, center: centerOf(cfg.w, cfg.h), events: [], bodies: this.bodies,
       turn: this.turn, prio: [], actors: [],
+      bodyAt: (c, p) => this.byColor[c]?.[p],
       bodiesAt: (t, x, y) => this.stacks.get(cellKey(t, x, y)) ?? []
     };
   }
@@ -117,15 +120,20 @@ export class Match {
     return body;
   }
 
-  config(): Config { return { ...this.cfg, roster: this.cfg.roster.slice() }; }
+  config(): Config {
+    const cfg = { ...this.cfg, roster: this.cfg.roster.slice() };
+    if (cfg.tag) cfg.tag = { ...cfg.tag };
+    return cfg;
+  }
   currentTurn(): MetaTurn { return this.turn; }
   outcome(): Outcome { return this.result; }
 
   stateHash(): string {
     if (!this.hash) {
       const outcome = this.result.status === 'won' ? 'won:' + this.result.winners.join(',') : 'running';
+      const rules = this.cfg.tag ? Wire.encodeMatchCode(this.cfg) + ':' + this.turn : this.cfg.mode;
       this.hash = hashState(this.byColor, this.ctx.players, this.cfg.roster,
-        this.cfg.mode + '|' + this.mode.digest(this.modeState) + '|' + outcome);
+        rules + '|' + this.mode.digest(this.modeState) + '|' + outcome);
     }
     return this.hash;
   }
@@ -138,7 +146,12 @@ export class Match {
     if (this.walls.has(tileKey(tg.x, tg.y))) return 'wall';
     const occupied = this.stacks.has(cellKey(tg.t, tg.x, tg.y));
     if (action !== 'I' && tg.t <= pl.horizon && occupied) return 'occupied';
-    return null;
+    return this.mode.blockReason?.(this.modeState, pl, action) ?? null;
+  }
+
+  forcedStuck(color: Color): boolean {
+    const pl = playerOf(this.ctx.players, color);
+    return !!this.mode.blockReason && ACTIONS.every(a => this.blockReason(pl, a) !== null);
   }
 
   legalActions(color: string): Record<Action, string | null> {
@@ -161,7 +174,8 @@ export class Match {
       const action = actions[color];
       if (!Object.hasOwn(actions, color) || !isAction(action)) return { ok: false, error: 'Invalid action for ' + color };
       const reason = this.blockReason(playerOf(this.ctx.players, color), action);
-      if (reason) return { ok: false, error: 'illegal: ' + reason };
+      // A forced hold is occupied, so normal collision resolution leaves the player stuck.
+      if (reason && !(action === 'H' && this.forcedStuck(color))) return { ok: false, error: 'illegal: ' + reason };
     }
     const acts = actions as Record<Color, Action>;
     this.ctx.turn = this.turn;
@@ -214,6 +228,14 @@ export class Match {
         events.push({ turn, color, kind: 'stuck', t: pl.t, x: pl.x, y: pl.y, by: null, dir: pl.dir });
         continue;
       }
+      const previous = this.byColor[color]![pl.p]!;
+      // Escaping a locked turn leaves no new obstacle in its history.
+      if (previous.escape) {
+        const key = cellKey(pl.t, pl.x, pl.y);
+        const stack = this.stacks.get(key)!;
+        stack.splice(stack.indexOf(previous), 1);
+        if (!stack.length) this.stacks.delete(key);
+      }
       const tg = targetOf(pl, action);
       const by = bounceBy.get(color) ?? null;
       pl.stuck = false;
@@ -245,8 +267,10 @@ export class Match {
     const bodies = [];
     for (const b of this.bodies) {
       if (b.t > hz) continue;
+      const live = playerOf(ctx.players, b.color).p === b.p;
+      if (b.escape && !live) continue;
       latest[b.color] = b.p;
-      bodies.push({ ...b, live: playerOf(ctx.players, b.color).p === b.p });
+      bodies.push({ ...b, live });
     }
     const modeView = this.mode.view(this.modeState, {
       center: ctx.center, latest,

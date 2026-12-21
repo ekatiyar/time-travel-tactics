@@ -57,7 +57,7 @@ function grabs(s: State, turn: TurnContext): void {
     const here: Vec = [actor.x, actor.y];
 
     const toCenter = adjacentDir(here, turn.center);
-    if (toCenter && s.tape.at(actor.t) === null && !taken.has(actor.t)) {
+    if (actor.dir === 1 && toCenter && s.tape.at(actor.t) === null && !taken.has(actor.t)) {
       s.tape.record(actor.t, { color: actor.color, p: actor.p, side: [toCenter[0], toCenter[1]] }, turn.turn);
       taken.add(actor.t);
       turn.events.push({ turn: turn.turn, color: actor.color, kind: 'grab', t: actor.t, x: actor.x, y: actor.y, by: null, dir: actor.dir });
@@ -68,7 +68,7 @@ function grabs(s: State, turn: TurnContext): void {
     for (const m of MOVES) {
       const d = DIRS[m];
       for (const b of turn.bodiesAt(actor.t, actor.x + d[0], actor.y + d[1])) {
-        if (b.color === actor.color) continue;
+        if (b.color === actor.color || b.dir !== actor.dir) continue;
         const found = (byBody.get(bodyKey(b.color, b.p)) ?? []).filter((h) =>
           h.side[0] === -d[0] && h.side[1] === -d[1] && !taken.has(h.index)
         );

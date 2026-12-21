@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { Channel, ChannelStatus } from '../../play/src/transport.js';
 import { Match, Wire } from '../../play/src/engine/index.js';
-import type { Action, Color, Config } from '../../play/src/engine/index.js';
+import type { Action, Color, ConfigInput } from '../../play/src/engine/index.js';
 import { Session } from '../../play/src/session.js';
 
 export type Delivery = { from: string; to: string; text: string };
@@ -93,8 +93,12 @@ export class QueuedNetwork {
 
 const NAMES = { C: 'Rook', P: 'Vale', T: 'Nim', A: 'Ash' };
 
-export function fixture(roster: Color[] = ['C', 'P'], network = new QueuedNetwork()) {
-  const config: Config = { mode: 'sandbox', w: 16, h: 9, wallPct: 0, seed: 'network', roster };
+export function fixture(
+  roster: Color[] = ['C', 'P'],
+  network = new QueuedNetwork(),
+  overrides: Partial<Omit<ConfigInput, 'roster'>> = {}
+) {
+  const config: ConfigInput = { mode: 'sandbox', w: 16, h: 9, wallPct: 0, seed: 'network', ...overrides, roster };
   const sessions: Session[] = [];
   const keep = (session: Session) => { sessions.push(session); return session; };
   const create = (id = 'host') => keep(new Session({ entry: 'create', channel: network.connect(id), match: Match.fromConfig(config) }));

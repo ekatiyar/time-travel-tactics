@@ -1,3 +1,5 @@
+import { normalizeConfig } from './board.js';
+import { tagSettings } from './modes/tag.js';
 import { ORDER, isAction, isColor, isModeId, metaTurn, validName } from './types.js';
 import type {
   Action, Color, Config, DecodedExport, LogEntry, Result
@@ -11,23 +13,27 @@ function group(m: RegExpExecArray, i: number): string {
 
 export const Wire = {
   encodeMatchCode: function (c: Config): string {
-    return 'M2:' + c.mode + ':' + c.w + 'x' + c.h + ':' + c.wallPct + ':' + c.seed + ':' + c.roster.join('');
+    const settings = c.mode === 'tag' ? tagSettings(c.tag) : null;
+    const suffix = settings ? ':' + [settings.window, settings.finalTurn, settings.maxRounds].join('.') : '';
+    return 'M2:' + c.mode + ':' + c.w + 'x' + c.h + ':' + c.wallPct + ':' + c.seed + ':' + c.roster.join('') + suffix;
   },
   decodeMatchCode: function (s: unknown): Result<Config> {
     const raw = String(s == null ? '' : s).trim();
-    const m = /^M2:([a-z]{1,16}):(\d{1,3})x(\d{1,3}):(\d{1,2}):([A-Za-z0-9_-]{1,24}):([CPTA]{1,4})$/.exec(raw);
+    const m = /^M2:([a-z]{1,16}):(\d{1,3})x(\d{1,3}):(\d{1,2}):([A-Za-z0-9_-]{1,24}):([CPTA]{1,4})(?::(\d{1,3})\.(\d{1,3})\.(\d{1,3}))?$/.exec(raw);
     if (!m) return { ok: false, error: 'not a match code (expected something like M2:bootstrap:16x9:11:19f4:CPTA)' };
     const mode = group(m, 1);
     if (!isModeId(mode)) return { ok: false, error: 'match code names an unknown mode ' + mode };
     const roster = group(m, 6).split('').filter(isColor);
     if (new Set(roster).size !== roster.length) return { ok: false, error: 'match code repeats a colour' };
-    return {
-      ok: true,
-      value: {
-        mode: mode, w: +group(m, 2), h: +group(m, 3), wallPct: +group(m, 4),
-        seed: group(m, 5), roster: roster
-      }
-    };
+    const config = { mode, w: +group(m, 2), h: +group(m, 3), wallPct: +group(m, 4), seed: group(m, 5), roster };
+    if (mode !== 'tag') return m[7] ? { ok: false, error: 'unexpected Tag settings' } : { ok: true, value: config };
+    if (!m[7]) return { ok: false, error: 'missing Tag settings' };
+    try {
+      const tag = { window: +m[7], finalTurn: +group(m, 8), maxRounds: +group(m, 9) };
+      return { ok: true, value: normalizeConfig({ ...config, tag }) };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
   },
 
   encodeTurn(config: Config, actions: Record<Color, Action>): string {

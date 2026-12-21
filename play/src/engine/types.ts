@@ -16,7 +16,7 @@ export type Action = Move | 'H' | 'I';
 export type Dir = 1 | -1;
 export type EventKind = 'moved' | 'held' | 'inverted' | 'blocked' | 'stuck' | 'grab' | 'lost';
 export type Vec = [number, number];
-export type ModeId = 'sandbox' | 'bootstrap';
+export type ModeId = 'sandbox' | 'bootstrap' | 'tag';
 
 export type Failure = { ok: false; value?: undefined; error: string };
 export type Result<T> = { ok: true; value: T; error?: undefined } | Failure;
@@ -32,7 +32,7 @@ export const COLORS: Record<Color, { name: string; hex: string; ink: string }> =
 export const DIRS: Record<Move, Vec> = { W: [0, -1], A: [-1, 0], S: [0, 1], D: [1, 0] };
 export const MOVES: Move[] = ['W', 'A', 'S', 'D'];
 export const ACTIONS: Action[] = ['W', 'A', 'S', 'D', 'H', 'I'];
-export const MODE_IDS: ModeId[] = ['sandbox', 'bootstrap'];
+export const MODE_IDS: ModeId[] = ['sandbox', 'bootstrap', 'tag'];
 
 export function isColor(c: unknown): c is Color {
   return typeof c === 'string' && (ORDER as string[]).includes(c);
@@ -49,10 +49,13 @@ export function validName(s: unknown): s is string {
   return typeof s === 'string' && NAME_RE.test(s);
 }
 
+export type TagSettings = { window: number; finalTurn: number; maxRounds: number };
 export type Config = {
+  tag?: TagSettings;
   mode: ModeId; w: number; h: number; wallPct: number; seed: string; roster: Color[];
 };
 export type ConfigInput = {
+  tag?: TagSettings;
   mode: string; w: number; h: number; wallPct: number; seed: string;
   roster: readonly string[];
 };
@@ -65,6 +68,7 @@ export type Player = {
 export type Players = Partial<Record<Color, Player>>;
 
 export type Body = {
+  it?: boolean; escape?: boolean;
   color: Color; p: PersonalIndex; t: WorldTurn; x: number; y: number; dir: Dir;
 };
 export type TurnEvent = {
@@ -81,6 +85,7 @@ export type Outcome =
   | { status: 'won'; winners: Color[] };
 
 export type ModeView = {
+  tag?: { scores: Partial<Record<Color, number>>; lockedBefore: number };
   keys: { color: Color; p: PersonalIndex; side: Vec }[];
   keyAtCenter: WorldTurn[];
   fronts: { color: Color; t: WorldTurn; x: number; y: number; target: Color | null; gap: number }[];
@@ -109,6 +114,7 @@ export type TurnContext = {
   prio: readonly Color[];
   players: Players;
   bodies: readonly Body[];
+  bodyAt(color: Color, p: number): Body | undefined;
   bodiesAt(t: WorldTurn, x: number, y: number): readonly Body[];
   actors: readonly Body[];
   spawns: Partial<Record<Color, Vec>>;
@@ -124,7 +130,8 @@ export type VisibleBoard = {
 
 export type Mode<S> = {
   id: ModeId;
-  init(cfg: Config): S;
+  init(cfg: Config, starts: readonly Body[]): S;
+  blockReason?(s: S, player: Player, action: Action): string | null;
   afterTurn(s: S, turn: TurnContext): void;
   outcome(s: S, turn: TurnContext): Outcome;
   digest(s: S): string;

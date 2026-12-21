@@ -45,7 +45,7 @@ function assertOver(m: Match, color: string): void {
   assert.deepEqual(m.view(color).priority, [], 'no priority order');
 }
 
-const MIXED_SIDES = { C: 'DSSIDWIH', P: 'WWWIAHII' } satisfies Script;
+const MULTI_INCARNATION_STEAL = { C: 'DSSIIISWIHIA', P: 'WWAAIWHDHIAS' } satisfies Script;
 
 describe('bootstrap: pickup', () => {
   it('picks the key up by walking next to the center', () => {
@@ -65,15 +65,22 @@ describe('bootstrap: pickup', () => {
     assert.equal(events(m, 'C', 'grab').length, 1, 'holding does not grab again');
   });
 
-  it('does nothing on the center itself, and a holder can pick up an earlier incarnation', () => {
+  it('waits for a forward body beside the center before picking up an earlier incarnation', () => {
     const m = match();
     // Grab at (2,3) t3, invert, step onto the center at t2, then back onto (2,3) at t1.
-    run(m, { C: 'DSSIDA', P: 'HHHHHH' });
+    run(m, { C: 'DSSID', P: 'HHHHH' });
+    assert.deepEqual([m.view('C').me.t, m.view('C').me.x, m.view('C').me.y], [2, 3, 3]);
+    assert.equal(events(m, 'C', 'grab').length, 1, 'the center tile itself cannot grab');
 
+    play(m, { C: 'A', P: 'H' });
     assert.deepEqual([m.view('C').me.t, m.view('C').me.x, m.view('C').me.y], [1, 2, 3]);
+    assert.deepEqual(m.view('C').keyAtCenter, [0, 1, 2]);
+    assert.equal(events(m, 'C', 'grab').length, 1, 'a backward body beside the center cannot grab');
+
+    play(m, { C: 'I', P: 'H' });
     assert.deepEqual(m.view('C').keyAtCenter, [0], 'the second front covers indices 1 and 2');
-    assert.equal(events(m, 'C', 'grab').length, 2, 'both grabs are recorded');
-    assert.deepEqual(keysOf(m, 'C', 'C'), [4, 5, 6, 6], 'p6 carries two incarnations');
+    assert.deepEqual(events(m, 'C', 'grab').map(({ by, dir, t }) => [by, dir, t]), [[null, 1, 3], [null, 1, 1]]);
+    assert.deepEqual(keysOf(m, 'C', 'C'), [4, 5, 6, 7, 7], 'p7 carries two incarnations');
   });
 
   it('never picks up in sandbox mode', () => {
@@ -86,31 +93,62 @@ describe('bootstrap: pickup', () => {
   });
 
   it('grabs an earlier incarnation while a front removes a later one', () => {
-    const m = match({
-      w: 16, h: 9, wallPct: 11, seed: 'pickup2', roster: ['C', 'P', 'T']
-    });
-    run(m, {
-      C: 'DDDDDDDISSAASD',
-      P: 'AAAAWWIWWASSID',
-      T: 'SAAASASAIIDIWD'
-    });
+    const turn = goalContext();
+    const coral = { ...turn.players.C!, x: 7, y: 4, t: worldTurn(1), dir: 1 as const };
+    const state = bootstrap.init(turn.cfg, turn.bodies);
+    state.tape.record(4, { color: 'C', p: coral.p, side: [0, 1] }, turn.turn);
+    state.tape.record(2, { color: 'P', p: personalIndex(0), side: [-1, 0] }, turn.turn);
+    turn.players.C = coral;
+    turn.actors = [coral];
 
-    assert.deepEqual(events(m, 'C', 'grab').filter((e) => e.turn === 13).map(brief), [
-      { turn: 13, color: 'C', t: 1, x: 7, y: 4, by: null }
-    ], 'coral picks up the earlier incarnation');
-    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 14), [
-      { color: 'C', p: 14, side: [1, 0] }
-    ]);
-    assert.deepEqual(m.view('C').keyAtCenter, [0], 'the front removes the later incarnation');
-    assert.deepEqual(events(m, 'C', 'lost').filter((e) => e.turn === 13 && e.color === 'C'), [],
-      'coral keeps the earlier incarnation');
-    assert.deepEqual(frontsNoGap(m, 'C'), [
-      { t: 1, x: 9, y: 5, target: 'P' }
-    ], 'the earlier coral front breaks purple');
+    bootstrap.afterTurn(state, turn);
+
+    assert.equal(state.tape.at(1)?.event.value.color, 'C', 'coral picks up the earlier incarnation');
+    assert.equal(state.tape.at(4)?.event.value.color, 'P', 'purple takes the later incarnation');
+    assert.deepEqual(turn.events.filter((event) => event.kind === 'lost' && event.color === 'C'), []);
   });
 });
 
 describe('bootstrap: key side and steal', () => {
+  it('can steal from an inverted body only after turning backward', () => {
+    const m = match();
+    run(m, { C: 'DSSHIWWWH', P: 'HWWAIWHIA' });
+    assert.equal(m.view('P').me.dir, 1);
+    assert.deepEqual(events(m, 'P', 'grab').map(e => e.color), ['C']);
+    assert.ok(keysOf(m, 'P', 'C').includes(6));
+
+    // Live Coral turns forward, but the recorded p6 at t3 still travels backward.
+    play(m, { C: 'I', P: 'I' });
+    assert.equal(m.view('C').me.dir, 1);
+    assert.equal(m.view('P').me.dir, -1);
+    assert.deepEqual(events(m, 'P', 'grab').map(brief)[1], { turn: 9, color: 'P', t: 3, x: 3, y: 2, by: 'C' });
+    assert.ok(!keysOf(m, 'P', 'C').includes(6));
+  });
+
+  it('can steal from a forward body only after turning forward', () => {
+    const m = match();
+    run(m, { C: 'DSSHHHHHH', P: 'HHHWWAHIA' });
+    assert.equal(m.view('P').me.dir, -1);
+    assert.deepEqual(events(m, 'C', 'grab').map((e) => [e.color, e.by]), [['C', null]]);
+
+    play(m, { C: 'H', P: 'I' });
+
+    assert.equal(m.view('P').me.dir, 1);
+    assert.deepEqual(events(m, 'C', 'grab').map((e) => [e.color, e.by, e.t]), [['C', null, 3], ['P', 'C', 6]]);
+    assert.deepEqual(keys(m, 'C').find((k) => k.color === 'P'), { color: 'P', p: 10, side: [-1, 0] });
+  });
+
+  it('can steal from a lower body when the top body faces the other direction', () => {
+    const m = match();
+    run(m, { C: 'IIDDSS', P: 'WWAHIS' });
+    const stack = m.view('C').bodies.filter((b) => b.color === 'P' && b.t === 4 && b.x === 4 && b.y === 3);
+    assert.deepEqual(stack.map(({ p, dir }) => [p, dir]), [[4, 1], [5, -1]]);
+
+    assert.equal(m.view('C').me.dir, 1);
+    assert.ok(keysOf(m, 'C', 'C').includes(6));
+    assert.ok(!keysOf(m, 'C', 'P').includes(4), 'the eligible lower body lost its key');
+  });
+
   it('steals by stepping onto the key side of the holder at its world turn', () => {
     const m = match();
     // Coral grabs at (2,3) t3 with side [1,0] and holds there; index 6 maps to coral p6 at (2,3),
@@ -156,67 +194,64 @@ describe('bootstrap: key side and steal', () => {
     const m = match();
     run(m, RECORDED_BODY_STEAL);
     assert.equal(events(m, 'P', 'grab').length, 2, 'purple picked up, coral stole');
-    // Coral, holding, steps onto the center at t3: purple's p3 at (4,3) faces it with side [-1,0].
-    play(m, { C: 'S', P: 'A' });
+    // Coral reaches the center at t3 and inverts to match Purple's forward p3.
+    run(m, { C: 'IS', P: 'AW' });
+    assert.ok(keysOf(m, 'P', 'C').includes(12), 'coral already holds');
+    play(m, { C: 'I', P: 'W' });
 
     assert.deepEqual([m.view('C').me.t, m.view('C').me.x, m.view('C').me.y], [3, 3, 3]);
     assert.equal(events(m, 'P', 'grab').length, 3, 'coral records the steal while holding');
     assert.ok(!keysOf(m, 'P', 'P').includes(3), 'coral takes purple p3 on the exposed side');
-    assert.ok(keysOf(m, 'P', 'C').includes(10), 'coral still holds');
+    assert.ok(keysOf(m, 'P', 'C').includes(13), 'coral still holds');
   });
 
   it('steals every incarnation exposed on the matching side', () => {
     const m = match({ seed: 's0' });
-    run(m, { C: 'DSSIDAI', P: 'WWAAIWH' });
-    assert.equal(keysOf(m, 'C', 'C').filter((p) => p === 7).length, 2,
+    run(m, { C: MULTI_INCARNATION_STEAL.C.slice(0, -1), P: MULTI_INCARNATION_STEAL.P.slice(0, -1) });
+    assert.equal(keysOf(m, 'C', 'C').filter((p) => p === 10).length, 2,
       'the recorded victim carries two keys on its center-facing side');
 
-    play(m, { C: 'H', P: 'S' });
+    play(m, { C: 'A', P: 'S' });
 
-    assert.deepEqual(events(m, 'C', 'grab').map(brief).filter((e) => e.turn === 7), [
-      { turn: 7, color: 'P', t: 1, x: 3, y: 3, by: 'C' }
+    assert.deepEqual(events(m, 'C', 'grab').map(brief).filter((e) => e.turn === 11), [
+      { turn: 11, color: 'P', t: 2, x: 3, y: 3, by: 'C' }
     ], 'one action produces one player-facing grab');
-    assert.equal(keysOf(m, 'C', 'C').filter((p) => p === 7).length, 0,
+    assert.equal(keysOf(m, 'C', 'C').filter((p) => p === 10).length, 0,
       'both matching incarnations leave the victim');
-    assert.ok(keysOf(m, 'C', 'P').includes(8), 'the thief receives the surviving incarnation');
+    assert.deepEqual(keysOf(m, 'C', 'P'), [12, 12], 'the thief receives both incarnations');
   });
 
   it('steals one stacked body’s exposed side and leaves its other side', () => {
-    const m = match();
-    run(m, { C: MIXED_SIDES.C.slice(0, 7), P: MIXED_SIDES.P.slice(0, 7) });
-    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 7), [
-      { color: 'C', p: 7, side: [0, 1] },
-      { color: 'C', p: 7, side: [1, 0] }
+    const m = match({ seed: 's0' });
+    run(m, { C: 'DSSIIISDIHI', P: 'WWAAIWHDHIA' });
+    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 10), [
+      { color: 'C', p: 10, side: [0, -1] },
+      { color: 'C', p: 10, side: [1, 0] }
     ]);
 
-    play(m, { C: 'H', P: 'I' });
+    play(m, { C: 'A', P: 'S' });
 
-    assert.deepEqual(events(m, 'C', 'grab').map(brief).filter((e) => e.turn === 7), [
-      { turn: 7, color: 'P', t: 1, x: 4, y: 2, by: 'C' }
+    assert.deepEqual(events(m, 'C', 'grab').map(brief).filter((e) => e.turn === 11), [
+      { turn: 11, color: 'P', t: 2, x: 3, y: 3, by: 'C' }
     ]);
-    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 7), [
-      { color: 'C', p: 7, side: [0, 1] }
-    ], 'the recorded body keeps its south-side incarnation');
-    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 6), [
-      { color: 'C', p: 6, side: [0, 1] }
-    ], 'the older body on the same tile is untouched');
-    assert.deepEqual(events(m, 'C', 'lost').filter((e) => e.turn === 7 && e.color === 'C'), []);
+    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 10), [
+      { color: 'C', p: 10, side: [1, 0] }
+    ], 'the recorded body keeps its east-side incarnation');
+    assert.deepEqual(events(m, 'C', 'lost').filter((e) => e.turn === 11 && e.color === 'C'), []);
   });
 
   it('replays a multi-incarnation steal with both causal records', () => {
     const m = match({ seed: 's0' });
-    run(m, { C: 'DSSIDAIH', P: 'WWAAIWHS' });
+    run(m, MULTI_INCARNATION_STEAL);
 
     const imported = Match.fromExport(m.export());
     assert.ok(imported.ok);
     assert.deepEqual(keys(imported.value.match, 'C'), [
-      { color: 'C', p: 6, side: [1, 0] },
-      { color: 'C', p: 8, side: [1, 0] },
-      { color: 'P', p: 8, side: [-1, 0] }
+      { color: 'C', p: 9, side: [1, 0] },
+      { color: 'P', p: 12, side: [-1, 0] },
+      { color: 'P', p: 12, side: [-1, 0] }
     ]);
-    assert.deepEqual(fronts(imported.value.match, 'C'), [
-      { t: 1, x: 2, y: 3, target: 'C', gap: 1 }
-    ]);
+    assert.deepEqual(imported.value.match.view('C'), m.view('C'));
   });
 });
 
@@ -225,71 +260,98 @@ describe('bootstrap: steal from a recorded body', () => {
     const m = match();
     run(m, RECORDED_BODY_STEAL);
 
-    assert.deepEqual(m.view('C').me, { color: 'C', p: 9, t: 4, x: 3, y: 2, dir: -1, horizon: 6, stuck: false });
+    assert.deepEqual(m.view('C').me, { color: 'C', p: 10, t: 4, x: 3, y: 2, dir: 1, horizon: 6, stuck: false });
     assert.deepEqual(events(m, 'P', 'grab').map(brief), [
       { turn: 2, color: 'P', t: 3, x: 4, y: 3, by: null },
-      { turn: 8, color: 'C', t: 4, x: 3, y: 2, by: 'P' }
+      { turn: 9, color: 'C', t: 4, x: 3, y: 2, by: 'P' }
     ]);
     assert.deepEqual(keys(m, 'P'), [
-      { color: 'C', p: 9, side: [1, 0] },
+      { color: 'C', p: 10, side: [1, 0] },
       { color: 'P', p: 3, side: [-1, 0] },
       { color: 'P', p: 7, side: [-1, 0] },
       { color: 'P', p: 8, side: [-1, 0] },
-      { color: 'P', p: 9, side: [-1, 0] }
-    ], 'two keys: coral p9 and purple p9 both hold; purple p4..p6 were taken');
+      { color: 'P', p: 9, side: [-1, 0] },
+      { color: 'P', p: 10, side: [-1, 0] }
+    ], 'both live bodies hold and purple p4 through p6 have lost the key');
     assert.deepEqual(keys(m, 'C'), [
-      { color: 'C', p: 9, side: [1, 0] },
+      { color: 'C', p: 10, side: [1, 0] },
       { color: 'P', p: 3, side: [-1, 0] }
     ], 'coral only sees bodies within its horizon');
     assert.deepEqual(events(m, 'P', 'lost'), [], 'nothing lost yet');
-    assert.deepEqual(fronts(m, 'P'), [{ t: 6, x: 6, y: 2, target: 'P', gap: 3 }], 'coral wave sits on purple p6, 3 turns from the live body');
+    assert.deepEqual(fronts(m, 'P'), [{ t: 6, x: 6, y: 2, target: 'P', gap: 4 }]);
     assert.equal(m.view('P').fronts[0]!.color, 'C', 'the wave belongs to the grabber');
     assert.deepEqual(fronts(m, 'C'), [{ t: 6, x: 6, y: 2, target: 'P', gap: 0 }], 'coral measures against the newest purple body it can see');
 
-    play(m, { C: 'I', P: 'A' });
-    assert.deepEqual(fronts(m, 'P'), [{ t: 8, x: 6, y: 4, target: 'P', gap: 2 }]);
-    assert.ok(keysOf(m, 'P', 'P').includes(10), 'purple live p10 still holds');
-    assert.deepEqual(events(m, 'P', 'lost'), []);
-
-    play(m, { C: 'H', P: 'W' });
-    assert.deepEqual(fronts(m, 'P'), [{ t: 10, x: 5, y: 5, target: 'P', gap: 1 }]);
+    play(m, { C: 'H', P: 'A' });
+    assert.deepEqual(fronts(m, 'P'), [{ t: 8, x: 6, y: 4, target: 'P', gap: 3 }]);
     assert.ok(keysOf(m, 'P', 'P').includes(11), 'purple live p11 still holds');
     assert.deepEqual(events(m, 'P', 'lost'), []);
 
     play(m, { C: 'H', P: 'W' });
-    assert.deepEqual(m.view('P').me, { color: 'P', p: 12, t: 12, x: 5, y: 3, dir: 1, horizon: 12, stuck: false });
-    assert.deepEqual(events(m, 'P', 'lost').map(brief), [{ turn: 11, color: 'P', t: 12, x: 5, y: 3, by: 'C' }], 'lost on turn 8 + gap 3');
+    assert.deepEqual(fronts(m, 'P'), [{ t: 10, x: 6, y: 6, target: 'P', gap: 2 }]);
+    assert.ok(keysOf(m, 'P', 'P').includes(12), 'purple live p12 still holds');
+    assert.deepEqual(events(m, 'P', 'lost'), []);
+
+    play(m, { C: 'H', P: 'W' });
+    assert.deepEqual(fronts(m, 'P'), [{ t: 12, x: 5, y: 5, target: 'P', gap: 1 }]);
+    assert.ok(keysOf(m, 'P', 'P').includes(13), 'purple live p13 still holds');
+    assert.deepEqual(events(m, 'P', 'lost'), []);
+
+    play(m, { C: 'H', P: 'W' });
+    assert.deepEqual(m.view('P').me, { color: 'P', p: 14, t: 14, x: 5, y: 3, dir: 1, horizon: 14, stuck: false });
+    assert.deepEqual(events(m, 'P', 'lost').map(brief), [{ turn: 13, color: 'P', t: 14, x: 5, y: 3, by: 'C' }]);
     assert.deepEqual(keysOf(m, 'P', 'P'), [3], 'only purple p3 holds now');
-    assert.deepEqual(keysOf(m, 'P', 'C'), [9, 10, 11, 12]);
+    assert.deepEqual(keysOf(m, 'P', 'C'), [10, 11, 12, 13, 14]);
   });
 });
 
-describe('bootstrap: older wave breaks a later grab', () => {
-  // Purple grabs a key two world turns earlier than Coral's despite grabbing one match turn later.
-  const big = { w: 9, h: 9 };
-
-  it('breaks the later event while its holder keeps the key until the wave passes', () => {
-    const m = match(big);
-    run(m, { C: 'DDSSS', P: 'WWAAI' });
+describe('bootstrap: displaced grabs', () => {
+  it('keeps later incarnations until the earlier pickup reaches them', () => {
+    const m = match({ w: 9, h: 9 });
+    run(m, { C: 'DDSSSS', P: 'WWAAIW' });
     assert.deepEqual(events(m, 'C', 'grab').map(brief), [{ turn: 4, color: 'C', t: 5, x: 3, y: 4, by: null }]);
-    assert.deepEqual(keys(m, 'C'), [{ color: 'C', p: 5, side: [1, 0] }]);
 
-    play(m, { C: 'S', P: 'W' });
-    assert.deepEqual([m.view('P').me.t, m.view('P').me.x, m.view('P').me.y, m.view('P').me.dir], [3, 5, 4, -1]);
-    assert.deepEqual(events(m, 'C', 'grab').map(brief)[1], { turn: 5, color: 'P', t: 3, x: 5, y: 4, by: null });
-    assert.deepEqual(keys(m, 'C'), [
-      { color: 'C', p: 6, side: [1, 0] },
-      { color: 'P', p: 6, side: [-1, 0] }
-    ], 'purple wave covers 4 and 5; coral p5 is gone, coral p6 still reads the frozen event');
+    play(m, { C: 'H', P: 'I' });
+    assert.deepEqual(events(m, 'C', 'grab').map(brief)[1], { turn: 6, color: 'P', t: 3, x: 5, y: 4, by: null });
+    assert.deepEqual(keysOf(m, 'C', 'C'), [6, 7]);
     assert.deepEqual(m.view('C').keyAtCenter, [0, 1, 2]);
-    assert.deepEqual(fronts(m, 'C'), [{ t: 5, x: 3, y: 4, target: 'C', gap: 1 }]);
+    assert.deepEqual(fronts(m, 'C'), [{ t: 5, x: 3, y: 4, target: 'C', gap: 2 }]);
     assert.deepEqual(fronts(m, 'P'), [], 'coral p5 at t5 is beyond purple horizon 4');
+
+    play(m, { C: 'H', P: 'H' });
+    assert.deepEqual(keysOf(m, 'C', 'C'), [8]);
     assert.deepEqual(events(m, 'C', 'lost'), []);
 
-    play(m, { C: 'S', P: 'H' });
-    assert.deepEqual(events(m, 'C', 'lost').map(brief), [{ turn: 6, color: 'C', t: 7, x: 3, y: 6, by: 'P' }]);
-    assert.deepEqual(keys(m, 'C'), [{ color: 'P', p: 7, side: [-1, 0] }],
-      'purple picks up the earlier t2 incarnation while holding the later one');
+    play(m, { C: 'H', P: 'H' });
+    assert.deepEqual(events(m, 'C', 'lost').map(brief), [{ turn: 8, color: 'C', t: 9, x: 3, y: 5, by: 'P' }]);
+    assert.deepEqual(keysOf(m, 'C', 'P'), [7, 8, 9]);
+  });
+
+  it('restores only steals that happened when the original victim gets the key back', () => {
+    const m = match({ roster: ['C', 'P', 'T', 'A'] });
+    run(m, {
+      C: 'DSSHHHHHHHHHHHHH',
+      P: 'HHHHHHHWWAADHHHH',
+      T: 'IIIIIIHHHSSAAHHH',
+      A: 'IIIIIIIIIIIIDDWW'
+    });
+    const grabs = () => events(m, 'C', 'grab').map(e => [e.color, e.t, e.by]);
+    assert.deepEqual(grabs(), [['C', 3, null], ['P', 11, 'C'], ['T', 7, 'C'], ['A', 4, 'C']]);
+    assert.deepEqual(keysOf(m, 'C', 'P'), []);
+
+    // Amber displaces Teal. Teal stood on the exposed side at t9 but never stole there.
+    play(m, { C: 'H', P: 'H', T: 'H', A: 'W' });
+    assert.deepEqual(keysOf(m, 'C', 'C'), [3, 9, 10]);
+    assert.deepEqual(keysOf(m, 'C', 'T'), []);
+    assert.ok(keysOf(m, 'C', 'P').includes(11));
+    assert.equal(grabs().length, 4);
+
+    play(m, { C: 'H', P: 'H', T: 'H', A: 'H' });
+    assert.ok(keysOf(m, 'C', 'P').includes(18));
+    const restored = Match.fromExport(m.export());
+    assert.ok(restored.ok);
+    assert.equal(restored.value.match.stateHash(), m.stateHash());
+    assert.deepEqual(restored.value.match.view('C'), m.view('C'));
   });
 });
 
@@ -329,24 +391,24 @@ describe('bootstrap: two grabs on one turn at different world turns', () => {
 
 describe('bootstrap: partial key loss', () => {
   it('reports loss only after the final incarnation leaves the live body', () => {
-    const m = match();
-    run(m, {
-      C: MIXED_SIDES.C + 'H',
-      P: MIXED_SIDES.P + 'S'
-    });
-    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 9).map((k) => k.side),
-      [[0, 1], [1, 0]], 'the live body begins with two sides');
+    const turn = goalContext();
+    const coral = turn.players.C!;
+    const state = bootstrap.init(turn.cfg, turn.bodies);
+    state.tape.record(2, { color: 'P', p: personalIndex(0), side: [-1, 0] }, turn.turn);
+    state.tape.record(4, { color: 'C', p: coral.p, side: [0, 1] }, turn.turn);
+    state.tape.record(6, { color: 'C', p: coral.p, side: [1, 0] }, turn.turn);
+    coral.stuck = true;
 
-    play(m, { C: 'H', P: 'I' });
-    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 10).map((k) => k.side),
-      [[0, 1]], 'the first front removes one incarnation');
-    assert.deepEqual(events(m, 'C', 'lost').filter((e) => e.color === 'C'), [],
-      'partial loss has no lost event');
+    bootstrap.afterTurn(state, turn);
+    assert.equal(state.tape.at(4)?.event.value.color, 'P');
+    assert.equal(state.tape.at(6)?.event.value.color, 'C');
+    assert.deepEqual(turn.events.filter((e) => e.kind === 'lost' && e.color === 'C'), []);
 
-    play(m, { C: 'H', P: 'H' });
-    assert.deepEqual(keys(m, 'C').filter((k) => k.color === 'C' && k.p === 11), []);
-    assert.deepEqual(events(m, 'C', 'lost').map(brief).filter((e) => e.color === 'C'), [
-      { turn: 10, color: 'C', t: 5, x: 3, y: 2, by: 'P' }
+    turn.turn = metaTurn(1);
+    bootstrap.afterTurn(state, turn);
+    assert.equal(state.tape.at(6)?.event.value.color, 'P');
+    assert.deepEqual(turn.events.filter((e) => e.kind === 'lost' && e.color === 'C').map(brief), [
+      { turn: 1, color: 'C', t: 0, x: 1, y: 2, by: 'P' }
     ], 'the final incarnation produces one loss');
   });
 });
@@ -445,19 +507,19 @@ describe('bootstrap: win', () => {
 
   it('awards every simultaneous winner regardless of turn priority', () => {
     // The steal's front has not caught Purple when both players return to t0.
-    const script: Script = { C: 'DDHHDHAIHHSAAH', P: 'WWAWDDSISSHHHH' };
+    const script: Script = { C: 'DDHHDHAIHHSIIAAH', P: 'WWAWDDSIIISSHHHH' };
     const firstPriorities: Color[] = [];
     for (const seed of ['test', 's2']) {
       const m = match({ seed });
       run(m, script);
-      assert.deepEqual(events(m, 'C', 'grab').map(brief).map((e) => [e.turn, e.color, e.by]), [[2, 'P', null], [10, 'C', 'P']], seed);
+      assert.deepEqual(events(m, 'C', 'grab').map(brief).map((e) => [e.turn, e.color, e.by]), [[2, 'P', null], [11, 'C', 'P']], seed);
       assert.deepEqual(m.outcome(), { status: 'running' }, seed);
       const prio = m.view('C').priority;
       play(m, { C: 'H', P: 'H' });
 
       assert.deepEqual([m.view('C').me.t, m.view('C').me.x, m.view('C').me.y], [0, 1, 2], seed);
       assert.deepEqual([m.view('P').me.t, m.view('P').me.x, m.view('P').me.y], [0, 6, 5], seed);
-      assert.ok(keysOf(m, 'P', 'C').includes(15) && keysOf(m, 'P', 'P').includes(15), `${seed}: both hold`);
+      assert.ok(keysOf(m, 'P', 'C').includes(17) && keysOf(m, 'P', 'P').includes(17), `${seed}: both hold`);
       assert.deepEqual(m.outcome(), { status: 'won', winners: ['C', 'P'] }, seed);
       firstPriorities.push(prio[0] as Color);
       assertOver(m, 'C');
@@ -487,6 +549,7 @@ function goalContext(roster: Color[] = ['C', 'P']): TurnContext {
     players: Object.fromEntries(bodies.map((body) => [body.color, {
       ...body, horizon: worldTurn(1), stuck: false
     }])),
+    bodyAt: (color, p) => bodies.find(b => b.color === color && b.p === p),
     bodies, bodiesAt: (t, x, y) => bodies.filter((b) => b.t === t && b.x === x && b.y === y),
     actors: [], spawns,
     center: [8, 4], events: []
@@ -496,7 +559,7 @@ function goalContext(roster: Color[] = ['C', 'P']): TurnContext {
 describe('bootstrap: shared-win boundaries', () => {
   it('includes four qualifying live players in canonical order', () => {
     const turn = goalContext(['A', 'T', 'P', 'C']);
-    const state = bootstrap.init(turn.cfg);
+    const state = bootstrap.init(turn.cfg, turn.bodies);
     for (const [i, color] of turn.cfg.roster.entries()) {
       state.tape.record(i * 10, { color, p: personalIndex(1), side: [1, 0] }, turn.turn);
     }
@@ -505,7 +568,7 @@ describe('bootstrap: shared-win boundaries', () => {
 
   it('does not award a recorded goal body after the player has moved on', () => {
     const turn = goalContext();
-    const state = bootstrap.init(turn.cfg);
+    const state = bootstrap.init(turn.cfg, turn.bodies);
     state.tape.record(0, { color: 'C', p: personalIndex(1), side: [1, 0] }, turn.turn);
     turn.players.C = { ...turn.players.C!, p: personalIndex(2), t: worldTurn(1) };
     assert.deepEqual(bootstrap.outcome(state, turn), { status: 'running' });
@@ -515,7 +578,7 @@ describe('bootstrap: shared-win boundaries', () => {
     it(survives ? 'wins with a surviving incarnation after a front removes another' :
       'does not win when the advancing front removes the final incarnation', () => {
       const turn = goalContext();
-      const state = bootstrap.init(turn.cfg);
+      const state = bootstrap.init(turn.cfg, turn.bodies);
       state.tape.record(2, { color: 'C', p: personalIndex(1), side: [1, 0] }, turn.turn);
       state.tape.record(0, { color: 'P', p: personalIndex(1), side: [-1, 0] }, turn.turn);
       if (survives) state.tape.record(10, { color: 'C', p: personalIndex(1), side: [0, 1] }, turn.turn);
@@ -528,7 +591,7 @@ describe('bootstrap: shared-win boundaries', () => {
 
   it('considers a stuck live player when a front brings an incarnation to its present', () => {
     const turn = goalContext();
-    const state = bootstrap.init(turn.cfg);
+    const state = bootstrap.init(turn.cfg, turn.bodies);
     turn.players.C!.stuck = true;
     state.tape.record(0, { color: 'C', p: personalIndex(0), side: [1, 0] }, turn.turn);
     assert.deepEqual(bootstrap.outcome(state, turn), { status: 'running' });
@@ -613,16 +676,12 @@ describe('bootstrap: horizon', () => {
 describe('bootstrap: stacked victims', () => {
   it('takes from the highest personal index on the victim tile', () => {
     const m = match();
-    // Purple picks up at t3, holds t4, inverts (p5 at t4), then walks away.
-    // Coral reaches the center at t5, inverts, and holds back onto t4.
-    run(m, { C: 'HDDSSI', P: 'WWAHIS' });
-    assert.deepEqual(m.view('C').bodies.filter((b) => b.t === 4 && b.x === 4 && b.y === 3).map((b) => b.color + b.p), ['P4', 'P5']);
-    assert.deepEqual(keysOf(m, 'C', 'P'), [3, 4, 5, 6]);
-
-    play(m, { C: 'H', P: 'H' });
+    run(m, { C: 'HDDSSIH', P: 'WWAHIII' });
+    const stack = m.view('C').bodies.filter(b => b.t === 4 && b.x === 4 && b.y === 3);
+    assert.deepEqual(stack.map(b => [b.p, b.dir]), [[4, 1], [5, -1], [6, 1], [7, -1]]);
     assert.deepEqual(events(m, 'C', 'grab').map(brief)[1], { turn: 6, color: 'C', t: 4, x: 3, y: 3, by: 'P' });
     assert.deepEqual(keysOf(m, 'C', 'C'), [7]);
-    assert.deepEqual(keysOf(m, 'C', 'P'), [3, 4], 'purple p5 lost its key, p4 below it did not');
+    assert.deepEqual(keysOf(m, 'C', 'P'), [3, 4, 5, 6], 'p7 lost its key while the other inverted body at p5 kept it');
   });
 });
 

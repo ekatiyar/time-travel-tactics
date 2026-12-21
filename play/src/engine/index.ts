@@ -1,3 +1,4 @@
+export { TAG_DEFAULTS } from './modes/tag.js';
 export { Match } from './core.js';
 export { Wire } from './wire.js';
 export { Timeline } from './timeline.js';

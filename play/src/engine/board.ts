@@ -1,3 +1,4 @@
+import { initialIt, tagSettings } from './modes/tag.js';
 import { DIRS, MOVES, isColor, isModeId } from './types.js';
 import type { Color, Config, ConfigInput, Vec, WorldTurn } from './types.js';
 import { fnv1a, mulberry32 } from './hash.js';
@@ -21,6 +22,11 @@ export function centerOf(w: number, h: number): Vec {
   return [Math.floor(w / 2), Math.floor(h / 2)];
 }
 
+export function matchSpawn(cfg: Config, color: Color): Vec {
+  return cfg.mode === 'tag' && initialIt(cfg) === color
+    ? centerOf(cfg.w, cfg.h) : spawnFor(color, cfg.w, cfg.h);
+}
+
 export type BoardPreviewData = {
   w: number; h: number; roster: Color[]; walls: Vec[];
   spawns: Partial<Record<Color, Vec>>; center: Vec; keyAtCenter: boolean;
@@ -29,7 +35,7 @@ export type BoardPreviewData = {
 export function previewBoard(input: ConfigInput): BoardPreviewData & { maxWallPct: number } {
   const cfg = normalizeConfig(input);
   const spawns: Partial<Record<Color, Vec>> = {};
-  for (const color of cfg.roster) spawns[color] = spawnFor(color, cfg.w, cfg.h);
+  for (const color of cfg.roster) spawns[color] = matchSpawn(cfg, color);
   return {
     w: cfg.w, h: cfg.h, roster: cfg.roster, walls: [...genWalls(cfg)].map(unkey).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
     maxWallPct: wallPlacement(cfg).maxWallPct,
@@ -40,7 +46,7 @@ export function previewBoard(input: ConfigInput): BoardPreviewData & { maxWallPc
 function protectedTiles(cfg: Config): Set<string> {
   const out = new Set<string>();
   for (const c of cfg.roster) {
-    const s = spawnFor(c, cfg.w, cfg.h);
+    const s = matchSpawn(cfg, c);
     out.add(tileKey(s[0], s[1]));
     for (const m of MOVES) out.add(tileKey(s[0] + DIRS[m][0], s[1] + DIRS[m][1]));
   }
@@ -66,7 +72,10 @@ export function normalizeConfig(c: ConfigInput): Config {
     if (roster.includes(col)) throw new Error('duplicate colour ' + col);
     roster.push(col);
   }
-  return { mode, w, h, wallPct, seed, roster };
+  const cfg = { mode, w, h, wallPct, seed, roster };
+  if (mode !== 'tag') return cfg;
+  if (roster.length < 2) throw new Error('Tag needs 2-4 players');
+  return { ...cfg, tag: tagSettings(c.tag) };
 }
 
 type WallPlacement = { tiles: number[]; maxWallPct: number };
@@ -74,7 +83,7 @@ const placements = new Map<string, WallPlacement>();
 
 function wallPlacement(cfg: Config): WallPlacement {
   const { w, h } = cfg, area = w * h;
-  const key = w + 'x' + h + ':' + cfg.seed + ':' + cfg.roster.slice().sort().join('');
+  const key = (cfg.mode === 'tag' ? initialIt(cfg) : '') + w + 'x' + h + ':' + cfg.seed + ':' + cfg.roster.slice().sort().join('');
   const cached = placements.get(key);
   if (cached) {
     placements.delete(key); placements.set(key, cached);
@@ -92,7 +101,8 @@ function wallPlacement(cfg: Config): WallPlacement {
     const tile = candidates[i]!; candidates[i] = candidates[j]!; candidates[j] = tile;
   }
 
-  const must = [...cfg.roster.map((c) => spawnFor(c, w, h)), centerOf(w, h)];
+  const must = cfg.roster.map(c => matchSpawn(cfg, c));
+  if (cfg.mode !== 'tag') must.push(centerOf(w, h));
   const [sx, sy] = must[0]!, start = sy * w + sx;
   const required = new Uint8Array(area);
   for (const [x, y] of must) required[y * w + x] = 1;

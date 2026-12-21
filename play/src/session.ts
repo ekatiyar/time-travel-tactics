@@ -290,18 +290,34 @@ export class Session {
         (m.action && match.legalActions(c)[m.action] !== null)) return this.reject('invalid submission');
       if (m.action) this.choices.set(c, m.action);
       else this.choices.delete(c);
-      if (this.choices.size === this.roster.length) return this.resolve(match);
+      if (this.resolveReady(match)) return;
     }
     this.publish(undefined, m.type === 'seat');
+    if (m.type === 'seat' && this.started) this.resolveReady(match);
   }
 
-  private resolve(match: Match) {
-    const actions = Object.fromEntries(this.choices);
-    const start = performance.now();
-    if (!match.resolveTurn(actions).ok) return this.mismatch();
-    this.send({ type: 'turn', actions, seats: this.seats, epoch: this.epoch, seq: ++this.revision,
-      turn: match.currentTurn(), hash: match.stateHash() });
-    this.completed(match, start);
+  private resolveReady(match: Match): boolean {
+    const roster = this.roster;
+    if (roster.some(c => !this.seats[c])) return false;
+    let resolved = false;
+    while (match.outcome().status === 'running') {
+      const actions = Object.fromEntries(this.choices);
+      for (const c of roster) {
+        if (actions[c]) continue;
+        if (!match.forcedStuck(c)) return resolved;
+        actions[c] = 'H';
+      }
+      const start = performance.now();
+      if (!match.resolveTurn(actions).ok) {
+        this.mismatch();
+        return true;
+      }
+      this.send({ type: 'turn', actions, seats: this.seats, epoch: this.epoch, seq: ++this.revision,
+        turn: match.currentTurn(), hash: match.stateHash() });
+      this.completed(match, start);
+      resolved = true;
+    }
+    return resolved;
   }
 
   private receiveTurn(m: Turn, sender: string) {
@@ -376,9 +392,10 @@ export class Session {
   withdraw() { return this.mine ? this.submit(null) : no('No action to change.'); }
 
   view(): SessionView | null {
-    if (!this.match) return null;
+    const match = this.match;
+    if (!match) return null;
     const color = this.color(), roster = this.roster, suggested = color ?? this.available();
-    const v = this.match.view(color ?? roster[0]!);
+    const v = match.view(color ?? roster[0]!);
     const names = { ...this.names };
     const seats = roster.map((c): SeatView => {
       const s = this.seats[c];
@@ -386,7 +403,7 @@ export class Session {
       return { color: c, name: names[c] ?? null, ownerId: s?.owner ?? null, present: !!s, ready: !!s?.ready,
         isLocal: color === c, isHost: !!s && s.owner === this.host, canClaim: !s && !this.error && (!this.started || !color) };
     });
-    const pending = roster.filter(c => c === color ? !this.mine : !this.submitted.includes(c));
+    const pending = roster.filter(c => !match.forcedStuck(c) && (c === color ? !this.mine : !this.submitted.includes(c)));
     const active = !this.closed && !!this.host && !this.error;
     const over = v.outcome.status !== 'running';
     const phase = this.error ? 'mismatch' : !this.host ? 'connecting' : !suggested ? 'full' :
@@ -396,7 +413,7 @@ export class Session {
       peersNeeded: seats.filter(s => !s.present).length, status: this.status.state, uncommitted: over ? [] : pending,
       canChange: canPlay && !!this.mine, error: this.error, phase, hostId: this.host, localId: this.ch.id, localColor: color,
       suggested, canEditName: active && !this.started, canReady: active && !!suggested && !this.started,
-      canCommit: canPlay && !this.mine };
+      canCommit: canPlay && pending.includes(color) };
   }
   close() {
     if (this.closed) return;
