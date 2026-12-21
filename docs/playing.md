@@ -4,7 +4,7 @@
 
 ## Start a match
 
-1. Choose **Bootstrap** to bring the key home or **Sandbox** to practise moving and turning around. Sandbox has no winner.
+1. Choose **Bootstrap** to bring the key home, **Tag** to spend the least time as It, or **Sandbox** to practise movement. Sandbox has no winner.
 2. Pick a board size and 2–4 players. Choose one of three layouts or **Reroll** for three more.
 3. Select **Create match**, then **Copy invite link**. The creator starts as Coral.
 4. Guests choose a colour and claim it by editing the name or pressing **Ready**. Opening the link alone leaves all seats available. Names take 1–12 letters, digits, hyphens or underscores.
@@ -18,7 +18,7 @@ If someone claims your colour first, the lobby suggests another and keeps the na
 
 A brief network interruption gets five seconds to recover in the background. When the host detects a departure, the seat opens. Reopen the invitation and claim your colour to recover your name and history. Anyone with the link can claim a vacant seat.
 
-Other players can review history and commit actions while you reconnect. Each turn needs a choice from every player. If the host leaves, the first connected player in colour order takes over. The remaining browsers resend their unfinished choices.
+Other players can review history and commit actions while you reconnect. Each turn needs every seat filled and a choice from everyone who can act. If the host leaves, the first connected player in colour order takes over. The remaining browsers resend their unfinished choices.
 
 To save before everyone leaves, open the connection status and choose **Copy resume link**. It saves the board, names and completed turns. A room closes when everyone leaves. The invitation alone cannot bring it back.
 
@@ -69,10 +69,24 @@ Resolved turns animate for about a second. Bodies move or bounce, keys change ha
 
 ## Bootstrap
 
-The key starts at the center at `t0`. End an action one tile above, below, left or right of the center to collect an available key. A small square marks the side it came from. You can carry several incarnations at once. A number counts duplicates on the same side.
+The key starts at the center at `t0`. To collect it, finish an action beside the center while travelling forward. Diagonals don’t count. You can turn around with it. A small square marks the side it came from. You can carry several incarnations at once. A number counts duplicates on the same side.
 
-To steal, end an action on the neighbouring tile facing an opponent's key square at the same world turn. You take every incarnation on that side. You can steal from recorded opponents. Your past bodies cannot receive handoffs or grab again.
+To steal, end an action on the neighbouring tile facing an opponent's key square at the same world turn. Match that body’s direction in time. Two forward bodies or two inverted bodies can transfer the key. You take every incarnation on that side. For a recorded opponent, use the direction shown on that body.
 
 Each pickup or steal starts a front for every key index taken. A front advances two indices per round through the key's previous holders. As it reaches them, they lose that incarnation. A triangle in the grabber's colour marks the front. Hover for details.
 
-To win, bring at least one incarnation to `t0` and finish beside your own spawn, marked with a dashed outline. Only your current body counts. Fronts advance before the win check, so losing your last incarnation that turn prevents a win. Players who qualify together share victory. Neither mode has a turn limit.
+If a front undoes a steal and the key returns to the same victim at that moment, the steal takes effect again. A body that missed the key never grabs it later.
+
+To win, bring at least one incarnation to `t0` and finish beside your own spawn, marked with a dashed outline. Only your current body counts. Fronts advance before the win check, so losing your last incarnation that turn prevents a win. Players who qualify together share victory. Bootstrap and Sandbox have no turn limit.
+
+## Tag
+
+The player in the center starts as **It**. A gold ring marks It bodies and appears around your name while you’re It. The badge on a stack counts how many are It. Your score beside your name in **World history** counts all your It bodies, including the starting body. Lowest score wins. Ties share the win.
+
+While It, finish a turn beside a safe opponent at the same world turn to tag them automatically. Share an edge. Either time direction works. They can tag you back next round.
+
+Tag a recorded body and the tag travels two personal indices per round toward that player's present, following them through inversions. It stops at an existing It body or locked history.
+
+Shaded turns are locked. You can inspect them and leave them. Tags and scores there are frozen. The backward limit can be one turn ahead of the shading. If no action is legal, you sit out the round automatically.
+
+By default, after anyone reaches `t10`, each two new world turns lock one old turn. The match ends when anyone reaches `t30` or round 60 finishes, whichever comes first. Change these limits under **Advanced**.

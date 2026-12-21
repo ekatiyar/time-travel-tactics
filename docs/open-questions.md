@@ -8,6 +8,10 @@
 - Should walls be mirrored to give each player the same shortest route to the center?
 - Should four-player games allow 5×5 boards with room for only eight walls?
 
+## Tag
+
+- Recorded bodies can permanently enclose a player who can no longer invert. Playtest whether automatic stuck turns through match end need an escape rule.
+
 ## Visibility and controls
 
 - Should players see opponents' horizons?

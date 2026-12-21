@@ -1,6 +1,6 @@
 # Time Travel Tactics design
 
-Each successful action leaves a body on the board at a particular world turn. Travelling back through time lets you encounter those bodies and steal keys from them.
+Each successful action leaves a body on the board at a particular world turn. Travelling back through time lets you encounter those bodies and either tag them or steal their keys.
 
 See [Playing](playing.md) for controls, [Prototype status](prototypes.md) for implemented features and [Open questions](open-questions.md) for undecided rules.
 
@@ -38,7 +38,7 @@ Walls block movement. These rules apply at each world turn.
 2. Inversion may add one player's bodies to a tile they already occupy.
 3. A move or hold cannot enter a tile that any body already occupies.
 
-Inversion is always legal because it keeps the player on their recorded tile. Repeated inversions are legal. They add bodies without extending the horizon.
+Sandbox and Bootstrap always allow inversion. Tag limits turns toward the past. Repeated inversions are legal. They add bodies without extending the horizon.
 
 At `t0`, an inverted player cannot move or hold into an earlier world turn. They can invert.
 
@@ -74,20 +74,22 @@ The key faces the center after a pickup or the victim after a steal. Inversion l
 
 ### Grab
 
-Check newly created bodies in priority order after movement. A hold or inversion can trigger a grab. A stuck player creates no body and cannot grab. A player can collect additional incarnations while holding the key.
+Check newly created bodies in priority order after movement. A hold or inversion can trigger a grab. Use the direction after the action. A stuck player creates no body and cannot grab. A player can collect additional incarnations while holding the key.
 
-- Pick up the key from any orthogonal neighbour of the center at world turn `t` if key index `t` still points to the center.
-- Steal from a live or recorded opponent by standing one tile away on their key side at the same world turn. If several opponents expose keys, take from the body with the highest personal index. Take all exposed incarnations on that side in ascending key index order.
+- Only a forward body can pick up the key from an orthogonal neighbour of the center at world turn `t` if key index `t` still points to the center.
+- Steal from a live or recorded opponent by standing one tile away on their key side at the same world turn. Both bodies must travel forward or both must travel backward. Compare the thief with each candidate body before choosing the highest eligible personal index. Take all exposed incarnations on that side in ascending key index order.
 
-Only the first grab of each key index in a round counts. Players can grab different indices in the same round. Recorded bodies cannot grab again or accept handoffs from their future selves.
+Only the first grab of each key index in a round counts. Players can grab different indices in the same round. Only successful grabs are recorded. A recorded body cannot make a new grab or accept a handoff from its future self.
 
 ### Fronts
 
 Each grabbed index starts a front. After grabs, active fronts advance two key indices in creation order. Each front transfers the indices it covers to the new holder.
 
-When a front crosses another grab's origin, that grab breaks and its front stops. The displaced holder keeps each incarnation until the advancing front reaches the body carrying it. Until then it can be stolen or used to win. Broken grabs never recover in Bootstrap.
+When a front crosses another grab's origin, that grab breaks and its front stops. The displaced holder keeps each incarnation until the advancing front reaches the body carrying it. Until then it can be stolen or used to win.
 
-For example, A grabs at `t5` on match turn 5. On match turn 20, B grabs at `t3` while moving backward. B's front covers indices 4 and 5 that turn, breaking A's grab. It reaches two more indices each round. If C grabs at `t9` on match turn 20, B's front reaches index 9 on turn 22 and catches C's live body on turn 24 if C keeps adding a body each round.
+A successful steal remembers which transfer supplied the key at that index. After the fronts advance, check displaced steals in ascending key index order. If the same transfer supplies the victim again, restore the steal across the indices its front had reached. The front continues from there next round. No second grab is logged. A different holder at the same index cannot restore the steal. Center pickups have no previous holder, and a covered index never returns to the center.
+
+For example, A grabs at `t5` on match turn 5. On match turn 20, B picks up the earlier key while travelling forward at `t3`. B's front covers indices 4 and 5 that turn, breaking A's grab. It reaches two more indices each round. If C grabs at `t9` on match turn 20, B's front reaches index 9 on turn 22 and catches C's live body on turn 24 if C keeps adding a body each round.
 
 ### Win
 
@@ -95,9 +97,39 @@ After fronts advance, every player whose live body is at `t0` on a tile orthogon
 
 The match ends at once, even if a front is still travelling. Historical goal visits do not qualify. There is no turn limit.
 
+## Tag
+
+The seed selects one of 2–4 players to start as It at the center. The others keep their corner spawns. Each body has one It flag. The starting body counts toward the score.
+
+### Round order
+
+1. Resolve movement and collisions using the limits at the start of the round. Each new body inherits its previous personal body's It flag, including on holds and inversions. A stuck player adds no body.
+2. Take a snapshot. Only newly placed It bodies can tag. Check safe opponents sharing an edge at the same world turn, in either direction. Recorded and live bodies qualify. Exclude the player's own bodies.
+3. In seeded priority order, reserve the highest eligible personal index still available. Break equal indices by checking up, left, down, then right. If no target remains, stay It.
+4. Apply the transfers together. Clear the initiating body and mark the target It. Earlier bodies keep their status. Neither side can transfer again this round. A tag back is possible next round.
+5. Advance each front, including new ones, by up to two personal indices along the recipient's path. Increasing personal index follows the player through holds and inversions. Stop at the live body, on meeting existing It coverage, or before the first locked body. Front arrivals cannot trigger a tag this round.
+6. Update the leading edge and freeze newly locked turns. Count each It body once, including each member of a stack and all frozen history. Show totals to everyone. Keep bodies and fronts beyond each viewer's horizon hidden.
+
+For example, Coral became It at `p5` and tagged Purple at `p10`. A later tag at `p3` adds `p3` and `p4` and merges at `p5`. Coral stays safe at `p10`. Purple keeps the tag. An attempt to tag Coral at `p7` fails because that body is already It.
+
+### Moving limit
+
+Let `F` be the greatest world turn ever reached and `W` the minimum window, initially 10.
+
+- Freeze turns below `L = max(0, floor((F − W) / 2))`. World history shades this interval and keeps it inspectable.
+- Block backward movement and holds landing below `B = max(0, ceil((F − W) / 2))`. Block turning backward at or below `B`. Turning forward is always legal.
+
+With the defaults, an inverted player can arrive at `t1` as another player reaches `t13`. The next round they must turn forward. If the leader reaches `t14`, the lock advances to `t2` after the inversion. The player can then advance to `t2` as the leader reaches `t15`.
+
+Players overtaken by the lock retain their status. While below `L`, new positions cannot give or receive tags, score points or leave recorded obstacles. Ordinary play resumes on reaching unlocked time. When every action is blocked, the host records a forced Hold. The player stays stuck without adding a body. The lock keeps advancing.
+
+### End of match
+
+Finish the first round in which anyone reaches the final world turn (default 30) or the match reaches its maximum rounds (default 60). Stop any pending fronts there. The lowest score wins, with all ties sharing victory. All three Advanced settings accept integers from 1 to 999.
+
 ## Planned combat
 
-The following rules describe a proposed combat mode. Neither Sandbox nor Bootstrap includes combat. Players would choose a weapon and a time mechanic. The first version would pair a gun with inversion in a two-player match.
+The following rules describe a proposed combat mode. The current modes have no combat. Players would choose a weapon and a time mechanic. The first version would pair a gun with inversion in a two-player match.
 
 ### Death and fronts
 
