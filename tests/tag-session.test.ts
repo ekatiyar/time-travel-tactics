@@ -28,6 +28,25 @@ function assertReplayedPeers(players: readonly Session[]) {
   }
 }
 
+async function resumePeers(restored: ReturnType<typeof fixture>, players: readonly Session[]) {
+  const host = players[0]!;
+  const { roster } = view(host);
+  const save = host.export();
+  const resumed = [restored.resume('new-host', save), ...roster.slice(1).map((color) => restored.join(color))];
+  await restored.network.pump();
+  resumed.forEach((player, i) => assert.ok(player.requestSeat(roster[i]!).ok));
+  await restored.network.pump();
+  assertReplayedPeers(resumed);
+  for (const [i, player] of resumed.entries()) {
+    const actual = view(player), expected = view(players[i]!);
+    assert.equal(player.export(), save);
+    assert.equal(actual.hash, expected.hash);
+    assert.deepEqual(actual.tag?.scores, expected.tag?.scores);
+    assert.deepEqual(actual.outcome, expected.outcome);
+  }
+  return resumed;
+}
+
 it('validates and preserves Tag settings in preview, match codes, and replay', () => {
   const board = { ...BOARD, roster: ['C', 'P'] };
   const defaults = Match.fromConfig(board);
@@ -78,6 +97,11 @@ it('two Tag peers agree on a transfer and reconnect with their own visible histo
   assert.ok(view(guest).bodies.some((b) => b.color === 'P' && b.t === 6));
   assert.deepEqual(view(guest).fronts, [{ color: 'C', target: 'P', t: 4, x: 2, y: 2, gap: 2 }]);
   assert.deepEqual(view(host).fronts, []);
+  for (const player of [host, guest]) {
+    const current = view(player);
+    assert.equal(current.bodies.find((b) => b.color === player.color() && b.live)?.it, false);
+    assert.deepEqual(current.outcome, { status: 'running' });
+  }
   assertReplayedPeers([host, guest]);
 
   const save = host.export();
@@ -99,6 +123,32 @@ it('two Tag peers agree on a transfer and reconnect with their own visible histo
   assert.equal(view(host).turn, SETTINGS.maxRounds);
   assert.deepEqual(view(host).outcome, { status: 'won', winners: ['C'] });
   assertReplayedPeers([host, returned]);
+});
+
+it('four Tag peers agree on an exhausted match through replay and resume', async (t) => {
+  const roster: Color[] = ['C', 'P', 'T', 'A'];
+  const original = fixture(roster, undefined, { ...BOARD, seed: 'rnd7' });
+  const restored = fixture(roster);
+  t.after(original.close);
+  t.after(restored.close);
+  const players = await original.start();
+  const [host] = players;
+  assert.ok(host);
+  const moves = ['HWHIS', 'HHSIA', 'AHWII', 'HIDIS'];
+  for (let round = 0; round < moves[0]!.length; round++) {
+    assert.deepEqual(view(host).outcome, { status: 'running' });
+    const actions = moves.map((actions) => actions[round]);
+    assert.ok(actions.every(isAction));
+    await playTurn(original.network, players, actions);
+  }
+
+  assert.equal(view(host).turn, 5);
+  assert.deepEqual(view(host).tag?.scores, { C: 3, P: 0, T: 3, A: 0 });
+  assert.deepEqual(view(host).outcome, { status: 'won', winners: ['P', 'A'] });
+  assertReplayedPeers(players);
+
+  const resumed = await resumePeers(restored, players);
+  assert.ok(resumed.every((player) => view(player).phase === 'ended'));
 });
 
 it('four Tag peers resolve a forced stuck turn and resume the saved match', async (t) => {
@@ -137,20 +187,45 @@ it('four Tag peers resolve a forced stuck turn and resume the saved match', asyn
   assert.deepEqual(completed.log.find((e) => e.turn === 7 && e.color === 'C'), { turn: 7, color: 'C', action: 'H' });
   assertReplayedPeers(players);
 
-  const save = coral.export();
-  const resumed = [restored.resume('new-host', save), ...roster.slice(1).map((c) => restored.join(c))];
-  await restored.network.pump();
-  resumed.forEach((player, i) => assert.ok(player.requestSeat(roster[i]!).ok));
-  await restored.network.pump();
-  assertReplayedPeers(resumed);
-  resumed.forEach((player, i) => {
-    assert.equal(player.export(), save);
-    assert.equal(view(player).hash, view(players[i]!).hash);
-    assert.deepEqual(view(player).names, completed.names);
-  });
+  const resumed = await resumePeers(restored, players);
+  resumed.forEach((player) => assert.deepEqual(view(player).names, completed.names));
 
   await playTurn(restored.network, resumed.filter((player) => view(player).canCommit));
   assert.equal(view(resumed[0]!).turn, settings.maxRounds);
   assert.equal(view(resumed[0]!).outcome.status, 'won');
   assertReplayedPeers(resumed);
+});
+
+it('automatically resolves consecutive rounds when every Tag seat is stuck', async (t) => {
+  const roster: Color[] = ['C', 'P'];
+  const tag = { window: 1, finalTurn: 30, maxRounds: 12 };
+  const original = fixture(roster, undefined, { ...BOARD, wallPct: 45, seed: 's2', tag });
+  const restored = fixture(roster);
+  t.after(original.close);
+  t.after(restored.close);
+  const players = await original.start();
+  const moves = ['WWAHHIDHAI', 'WAAHHIDHAI'];
+  for (let round = 0; round < moves[0]!.length; round++) {
+    assert.equal(view(players[0]!).turn, round);
+    const actions = moves.map((actions) => actions[round]);
+    assert.ok(actions.every(isAction));
+    await playTurn(original.network, players, actions);
+  }
+
+  for (const player of players) {
+    const current = view(player);
+    assert.equal(current.turn, tag.maxRounds);
+    assert.deepEqual(current.outcome, { status: 'won', winners: ['P'] });
+    assert.deepEqual(current.tag?.scores, { C: 11, P: 0 });
+    assert.equal(current.me.p, 10);
+    assert.equal(current.me.stuck, true);
+    assert.deepEqual(current.events.filter(({ color, turn }) => color === current.me.color && turn >= 10)
+      .map(({ turn, kind }) => [turn, kind]), [[10, 'stuck'], [11, 'stuck']]);
+  }
+  assert.deepEqual(decoded(players[0]!).log.filter((entry) => entry.turn >= 10), [
+    { turn: 10, color: 'C', action: 'H' }, { turn: 10, color: 'P', action: 'H' },
+    { turn: 11, color: 'C', action: 'H' }, { turn: 11, color: 'P', action: 'H' }
+  ]);
+  assertReplayedPeers(players);
+  await resumePeers(restored, players);
 });

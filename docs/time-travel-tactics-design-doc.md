@@ -125,7 +125,9 @@ Players overtaken by the lock retain their status. While below `L`, new position
 
 ### End of match
 
-Finish the first round in which anyone reaches the final world turn (default 30) or the match reaches its maximum rounds (default 60). Stop any pending fronts there. The lowest score wins, with all ties sharing victory. All three Advanced settings accept integers from 1 to 999.
+After resolving the round, end the match if no live body is It and no active front remains. Check all players and fronts, including those beyond a player's horizon.
+
+The match also ends after the round in which anyone reaches the final world turn (default 30) or the match reaches its maximum rounds (default 60). Stop any pending fronts there. The lowest score wins, with all ties sharing victory. All three Advanced settings accept integers from 1 to 999.
 
 ## Planned combat
 

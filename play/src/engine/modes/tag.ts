@@ -94,7 +94,9 @@ export const tag: Mode<State> = {
   },
 
   outcome(s, turn) {
-    if (s.leading < s.settings.finalTurn && turn.turn + 1 < s.settings.maxRounds) return { status: 'running' };
+    const atLimit = s.leading >= s.settings.finalTurn || turn.turn + 1 >= s.settings.maxRounds;
+    const liveIt = turn.cfg.roster.some(c => turn.bodyAt(c, turn.players[c]!.p)?.it);
+    if (!atLimit && (liveIt || s.fronts.length > 0)) return { status: 'running' };
     const low = Math.min(...Object.values(s.scores));
     return { status: 'won', winners: turn.cfg.roster.filter(c => s.scores[c] === low) };
   },

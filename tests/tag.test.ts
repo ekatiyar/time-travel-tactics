@@ -132,6 +132,8 @@ describe('tag: transfers', () => {
     }), [[1, 1, true], [2, 1, true], [2, -1, true], [1, -1, false]]);
     assert.equal(body(m, 'C', 'C', 4).it, false);
     assert.equal(m.view('C').bodies.filter((b) => b.it && b.live).length, 0);
+    assert.deepEqual(m.view('C').fronts.map(({ color, target, gap }) => [color, target, gap]), [['C', 'P', 1]]);
+    assert.deepEqual(m.outcome(), { status: 'running' });
 
     play(m, { C: 'I', P: 'I' });
 
@@ -152,15 +154,26 @@ describe('tag: transfers', () => {
     assert.deepEqual(scores(m), { C: 4, P: 3 });
   });
 
-  it('merges with existing It history and preserves a previous tag away', () => {
+  it('merges with existing It history, preserves a previous tag away and ends when It is exhausted', () => {
     const m = match({ seed: 'rnd7', roster: ['C', 'P', 'T', 'A'] });
     run(m, { C: 'HWHI', P: 'HHSI', T: 'AHWI', A: 'HIDI' });
     assert.deepEqual([2, 3, 4].map((p) => body(m, 'T', 'T', p).it), [false, true, false]);
+    assert.deepEqual(m.outcome(), { status: 'running' });
 
     play(m, { C: 'S', P: 'A', T: 'I', A: 'S' });
 
     assert.deepEqual([2, 3, 4, 5].map((p) => body(m, 'T', 'T', p).it), [true, true, false, false]);
-    assert.deepEqual(m.view('T').fronts, []);
+    for (const color of m.config().roster) {
+      const view = m.view(color);
+      assert.equal(body(m, color, color, view.me.p).it, false);
+      assert.deepEqual(view.fronts, []);
+    }
+    assert.equal(m.currentTurn(), 5);
+    assert.deepEqual(scores(m), { C: 3, P: 0, T: 3, A: 0 });
+    assert.deepEqual(m.outcome(), { status: 'won', winners: ['P', 'A'] });
+    assert.equal(m.resolveTurn({ C: 'I', P: 'I', T: 'I', A: 'I' }).ok, false);
+    assert.equal(m.currentTurn(), 5);
+    assert.deepEqual(scores(m), { C: 3, P: 0, T: 3, A: 0 });
   });
 });
 
