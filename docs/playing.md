@@ -1,92 +1,88 @@
-# Playing
+# How to play
 
-[Open the game](https://ekatiyar.github.io/time-travel-tactics/) and choose **Latest**. One player creates the room. Everyone else uses the invitation. Play with people you trust. The host receives each action, and a modified client can read moves beyond the visible timeline.
+[Open the game](https://ekatiyar.github.io/time-travel-tactics/) and choose **Latest**. You need 2–4 players.
+
+| Mode | Goal |
+| --- | --- |
+| [Bootstrap](#bootstrap) | Bring the key back to a tile beside your spawn at `t0`. |
+| [Tag](#tag) | Finish with the fewest bodies marked **It**. |
+| Sandbox | Practise moving through time. No winner or turn limit. |
 
 ## Start a match
 
-1. Choose **Bootstrap** to bring the key home, **Tag** to spend the least time as It, or **Sandbox** to practise movement. Sandbox has no winner.
-2. Pick a board size and 2–4 players. Choose one of three layouts or **Reroll** for three more.
-3. Select **Create match**, then **Copy invite link**. The creator starts as Coral.
-4. Guests choose a colour and claim it by editing the name or pressing **Ready**. Opening the link alone leaves all seats available. Names take 1–12 letters, digits, hyphens or underscores.
-5. Everyone presses **Ready** to start. Changing your name or colour clears your readiness. The creator can remove guests or reset the lobby before play starts.
+1. One player chooses a mode, player count and board, then selects **Create match**.
+2. The host selects **Copy invite link** and shares it with the group.
+3. Guests open the link and choose a colour. Everyone presses **Ready**.
 
-If someone claims your colour first, the lobby suggests another and keeps the name you typed. The invitation stays in the address bar throughout play. Each room has its own link, even when two boards use the same seed.
-
-**Advanced** lets you set the seed, dimensions (5–64 tiles per side) and wall density (up to 45%). Every layout keeps the spawns and center connected. Raising density keeps existing walls. If your settings would require too many walls, the game lowers the percentage and tells you. The preview shows the actual count and density after rounding down to whole tiles.
-
-## Disconnecting and resuming
-
-A brief network interruption gets five seconds to recover in the background. When the host detects a departure, the seat opens. Reopen the invitation and claim your colour to recover your name and history. Anyone with the link can claim a vacant seat.
-
-Other players can review history and commit actions while you reconnect. Each turn needs every seat filled and a choice from everyone who can act. If the host leaves, the first connected player in colour order takes over. The remaining browsers resend their unfinished choices.
-
-To save before everyone leaves, open the connection status and choose **Copy resume link**. It saves the board, names and completed turns. A room closes when everyone leaves. The invitation alone cannot bring it back.
-
-To resume, one player opens the saved link, checks the preview and selects **Resume game**. Share the new invitation and reclaim your colours. If the group has conflicting histories, agree on one save to resume together.
-
-**New match** leaves the room and opens setup. During play it asks for confirmation.
-
-## Connection problems
-
-Check that the host still has the room open and everyone used the same invitation. After 20 seconds the game offers **Retry** and keeps looking for the host. Public relays help browsers find one another. Playing requires a direct WebRTC connection to the host.
-
-If joining still fails, collect reports from both the host and the guest before closing either tab. Open **Connection details** in setup or the lobby, or click the connection status during play. Choose **Download diagnostics** for a JSON file or **Copy diagnostics** to paste it into a message.
-
-Reports include the build, browser, operating system, connection events, errors and the latest replay available in the tab. The replay includes the board seed and completed turns. Reports omit player names and unfinished choices. The tab retains up to 512 KiB of events and stores the replay separately. Nothing uploads automatically.
+Play with people you trust. The host receives your choices, and anyone with the link can claim an empty seat.
 
 ## Take a turn
 
-Choose an arrow on the board or use the arrow keys or `W A S D`. Hover an arrow to see where you would land in time.
+Everyone chooses at once. Select an action, then **Commit**. Use **Change my action** before the last player commits.
 
-- **Hold** advances one world turn in your current direction without moving tiles.
-- **Turn around** reverses direction at the same world turn. This is called inversion. At `t0`, a backward player must turn around.
+| Action | What happens |
+| --- | --- |
+| Move | Use a board arrow, arrow key or `WASD` to move one tile and one world turn. |
+| **Hold** | Stay on your tile. Advance one world turn in your current direction. |
+| **Turn around** | Reverse time direction on the same tile at the same world turn. This is called inversion. |
 
-Click **Commit** or press Enter or Space. Check the button first. It defaults to Hold when legal, then Turn around. Shortcuts are inactive while a control has focus. Use **Change my action** before the host receives the final choice.
+Move from `t2` to `t3`, then turn around. You’re still at `t3`. Your next move takes you back to `t2`, where your earlier self blocks the tile you left. At `t0`, turn around to go forward again.
 
-Dots beside the buttons show priority from left to right. They fade as players commit. Hover to see who is still choosing. Guests see who committed and learn the moves when the turn resolves.
+**Enter** or **Space** commits the displayed action. It defaults to **Hold** when available. Shortcuts pause while a control has focus.
 
-Recorded bodies block moves and holds, including your own. Only inversion can stack bodies. If you move into an unseen body or lose a contested tile, you fall back to your starting tile at the destination world turn. If that tile is also taken, the board flashes **Stuck!**. Your world turn and personal index stay put.
+### What blocks a move?
 
-## The screen
+Every successful action leaves a body behind. A body blocks its tile at that world turn, even if it’s yours. Only inversion lets you stack bodies.
 
-The header shows your name, personal index (`p`), world turn (`t`), direction, match turn and connection. Each new body increases your personal index. The match turn (`m` in the log) advances once per round. A warning appears when a front approaches you.
+A player holding a tile beats an incoming mover. If two players move to the same tile, the dots by **Commit** show who has priority, left to right.
 
-Open the connection status for sharing, the state hash and diagnostics. **Log** shows visible events, the legend and shortcuts.
-
-Filled dots travel forward in time. Hollow dots travel backward. A half-filled stack contains both directions. Stacks show the first and last personal indices. Hover for the full list.
-
-**World history** shows a row per player. Large dots mark current bodies. Click or drag across the rows or use the slider to inspect a world turn. Return to your present to see move arrows. The buttons beside the slider set how many earlier turns appear on the board.
-
-Your horizon is the furthest world turn you have reached. Hatching marks turns beyond it. When a player moves out of sight, the expanded chart dims their last visible index and direction.
-
-Select **World history** to expand the chart. Each row shows up to four legs of a player's path and counts any earlier legs. Arcs mark inversions. Dashed ends at the hatch mean the inversion happened out of sight. A number beside a front estimates how many turns it will take to reach its target's last visible body.
-
-Press Escape, click outside or select **World history** again to close the chart. Holding the slider opens it until you release it.
-
-## Animation
-
-Resolved turns animate for about a second. Bodies move or bounce, keys change hands and fronts advance. Scrubbing one turn at a time slides bodies. Larger jumps snap. Press a key or click to skip the animation. The system's reduced motion setting disables it.
+If you lose the tile or hit an unseen body, you stay on your starting tile at the destination turn. If that’s blocked too, you’re **Stuck!** You stay at the original turn and leave no new body.
 
 ## Bootstrap
 
-The key starts at the center at `t0`. To collect it, finish an action beside the center while travelling forward. Diagonals don’t count. You can turn around with it. A small square marks the side it came from. You can carry several incarnations at once. A number counts duplicates on the same side.
+**Bring the key home.** End a round at `t0` holding a key beside your spawn (the dashed outline). Only your current body counts. Players who finish together share the win.
 
-To steal, end an action on the neighbouring tile facing an opponent's key square at the same world turn. Match that body’s direction in time. Two forward bodies or two inverted bodies can transfer the key. You take every incarnation on that side. For a recorded opponent, use the direction shown on that body.
+Grabs happen automatically after moving, holding or turning around. Share an edge at the same world turn. Diagonals don’t count.
 
-Each pickup or steal starts a front for every key index taken. A front advances two indices per round through the key's previous holders. As it reaches them, they lose that incarnation. A triangle in the grabber's colour marks the front. Hover for details.
+- **Pick up** an available key beside the center while travelling forward. You can then turn around with it.
+- **Steal** from the side marked by the small square. Match that body’s time direction, even if it’s an earlier version of your opponent. If the square is on the right, stand one tile to its right. You take every copy on that side.
 
-If a front undoes a steal and the key returns to the same victim at that moment, the steal takes effect again. A body that missed the key never grabs it later.
-
-To win, bring at least one incarnation to `t0` and finish beside your own spawn, marked with a dashed outline. Only your current body counts. Fronts advance before the win check, so losing your last incarnation that turn prevents a win. Players who qualify together share victory. Bootstrap and Sandbox have no turn limit.
+If someone takes the key earlier in time, a triangle marks the change spreading through the key’s history. This **front** advances two steps per round. You can win with your copy until the front reaches it.
 
 ## Tag
 
-The player in the center starts as **It**. A gold ring marks It bodies and appears around your name while you’re It. The badge on a stack counts how many are It. Your score beside your name in **World history** counts all your It bodies, including the starting body. Lowest score wins. Ties share the win.
+The player in the center starts as **It**. Each gold-ringed body adds one point, including the starting body. A stack’s badge counts its It bodies. Check scores in **World history**. Lowest score wins. Ties share the win.
 
-While It, finish a turn beside a safe opponent at the same world turn to tag them automatically. Share an edge. Either time direction works. They can tag you back next round.
+**Pass it on.** If you’re It, end an action sharing an edge with a safe opponent at the same world turn. The tag happens automatically, even if you’re travelling in opposite directions. They can tag you back next round.
 
-Tag a recorded body and the tag travels two personal indices per round toward that player's present, following them through inversions. It stops at an existing It body or locked history.
+**Tag an earlier body.** You’re safe immediately. The tag follows that player’s path through holds and inversions, advancing two bodies per round. It stops when it reaches their current body, meets an existing tag or hits locked history.
 
-Shaded turns are locked. You can inspect them and leave them. Tags and scores there are frozen. The backward limit can be one turn ahead of the shading. If no action is legal, you sit out the round automatically.
+**Locked turns are shaded.** By default, once anyone reaches `t10`, every two new world turns lock one old turn. You can inspect and leave locked turns. Tags and scores there are frozen. The game can block backward travel one turn before the shaded area. If every action is blocked, you sit out automatically.
 
-By default, after anyone reaches `t10`, each two new world turns lock one old turn. The match ends when anyone reaches `t30` or round 60 finishes, whichever comes first. Change these limits under **Advanced**.
+**Match end.** By default, play ends when anyone reaches `t30` or round 60 finishes. Set both limits under **Advanced**. The match ends early if a round finishes with no current body marked It and no tag in transit.
+
+## The screen
+
+- **`t`** is your world turn. **`p`** counts bodies you’ve added since spawning. **`m`** in the log counts rounds.
+- **Filled dots** travel forward, **hollow dots** backward. A half-filled stack contains both. Large dots in **World history** mark current bodies.
+- **Hatching** marks turns beyond the furthest turn you’ve reached.
+
+Click or drag across **World history** to inspect a turn. Return to your current turn to see move arrows. Select the heading to expand the chart. Press **Escape** to close it.
+
+Hover over a triangle for details. In the expanded chart, its number estimates the turns until the front reaches the target’s last visible body. When Tag ends, the triangle stays where it stopped and the countdown disappears.
+
+[Full rules and examples](time-travel-tactics-design-doc.md)
+
+## Disconnecting and resuming
+
+**Rejoin a live match.** Open the original invitation and reclaim your colour. Play waits for every seat to be filled. If the host leaves, another player takes over automatically.
+
+**Save before everyone leaves.** Open the connection status and select **Copy resume link**. It saves names and completed turns. The original invitation expires when the last player leaves.
+
+**Continue later.** One player opens the saved link, selects **Resume game** and shares the new invitation. Everyone reclaims their colour.
+
+## Connection problems
+
+Check that the host has the room open and everyone used the same invitation. If joining takes more than 20 seconds, select **Retry**.
+
+If that fails, both host and guest should open **Connection details** and select **Download diagnostics** before closing their tabs. During play, click the connection status to find it. Reports include the replay and connection errors. They omit names and unfinished choices.
