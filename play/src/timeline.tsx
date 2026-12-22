@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { COLORS, type ViewBody } from './engine/index.js';
 import { chartHeight, instrumentAt } from './instrument.js';
-import { describe, direction, frontText, nameOf, plural } from './scene.js';
+import { describe, direction, frontText, nameOf, plural, tagEnded } from './scene.js';
 import type { SessionView } from './session.js';
 
 const TICK = 'font-family:var(--mono);font-size:10px;pointer-events:none;';
@@ -195,7 +195,8 @@ function Chart({ view, focusT: focus, lookBack, width, expanded, onScrub }: Time
                 transform={`translate(${x(f.t)},${expanded ? 4 : 8})`}>
                 <title>{frontText(view, f)}</title>
                 <path d="M-4,3 L0,-4 L4,3 Z" />
-                {expanded && f.target && <text class="front-eta" x="6" y="3" style={ROW_SUB}>{f.gap}</text>}
+                {expanded && f.target && !tagEnded(view) &&
+                  <text class="front-eta" x="6" y="3" style={ROW_SUB}>{f.gap}</text>}
               </g>
             ))}
           </g>

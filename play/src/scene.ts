@@ -26,7 +26,12 @@ export function describe(view: NamedView, b: Described): string {
     (b.it ? ', It' : '') + (b.live ? ', current' : '');
 }
 
+export function tagEnded(view: View): boolean {
+  return !!view.tag && view.outcome.status === 'won';
+}
+
 export function frontText(view: NamedView, f: Front): string {
+  if (tagEnded(view)) return 'tag stopped at world turn ' + f.t;
   if (f.target === null) return 'key at the center';
   if (f.target === view.me.color) return 'reaches you in ' + plural(f.gap, 'turn');
   const who = nameOf(view, f.target) + "'s last visible body";

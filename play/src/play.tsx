@@ -3,7 +3,7 @@ import { Fragment } from 'preact';
 import { COLORS, type Action, type TurnEvent } from './engine/index.js';
 import { Board, Swatch } from './board.js';
 import { ConnectionDetails, CopyButton, ResumeLink } from './connection.js';
-import { direction, frontText, nameOf, sceneAt } from './scene.js';
+import { direction, frontText, nameOf, sceneAt, tagEnded } from './scene.js';
 import type { Session, SessionView } from './session.js';
 import { Timeline } from './timeline.js';
 import type { Theme } from './ui.js';
@@ -259,7 +259,7 @@ export function PlayScreen({ session, view, link, onNew, theme, onTheme }: PlayP
 
   const c = COLORS[v.me.color];
   const net = NET_LABEL[v.status] ?? v.status;
-  const threat = v.fronts.find((f) => f.target === v.me.color);
+  const threat = !tagEnded(v) && v.fronts.find((f) => f.target === v.me.color);
   const presets = [...new Set([...HISTORY_PRESETS, maxBack].filter((n) => n <= maxBack))]
     .sort((a, b) => a - b);
 

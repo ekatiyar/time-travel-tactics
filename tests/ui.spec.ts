@@ -1884,6 +1884,44 @@ test.describe('bootstrap', () => {
 test.describe('Tag', () => {
   test.use({ reducedMotion: 'reduce' });
 
+  for (const stopped of [true, false]) {
+    test(stopped ? 'keeps the final Tag front inspectable without an incoming warning or ETA'
+      : 'shows the incoming Tag warning and ETA while the match is running', async ({ page }) => {
+      const m = Match.fromConfig({ mode: 'tag', w: 5, h: 5, wallPct: 0, seed: 'tag1', roster: ['C', 'P'],
+        tag: { window: 10, finalTurn: 30, maxRounds: stopped ? 4 : 5 } });
+      script(m, { C: 'SWIH', P: 'WSIH' });
+      const saved = m.export({ C: 'Rook', P: 'Vale' });
+      await open(page, { fragment: 'resume=' + encodeURIComponent(saved) });
+      await sitDown(page, 'Purple');
+
+      const title = stopped ? 'tag stopped at world turn 2' : 'reaches you in 1 turn';
+      const warning = page.locator('#frontChip');
+      if (stopped) {
+        await expect(page.locator('#phaseOver')).toContainText('You won');
+        await expect.soft(warning).toHaveCount(0);
+      } else {
+        await expect(page.locator('#phaseOver')).toBeHidden();
+        await expect(warning).toHaveText(title);
+      }
+
+      await page.locator('#sl').press('End');
+      await expect(page.locator('#slo')).toHaveText('t2');
+      const mark = page.locator('#board .front-mark');
+      await expect(mark).toBeVisible();
+      await expect.soft(mark).toHaveAttribute('title', title);
+      const compact = page.locator('#strip .front-tick');
+      await expect(compact).toBeVisible();
+      await expect.soft(compact.locator('title')).toHaveText(title);
+
+      await page.locator('#timelineToggle').click();
+      const expanded = page.locator('#instrument .front-tick');
+      await expect(expanded).toBeVisible();
+      await expect.soft(expanded.locator('title')).toHaveText(title);
+      if (stopped) await expect(expanded.locator('.front-eta')).toHaveCount(0);
+      else await expect(expanded.locator('.front-eta')).toHaveText('1');
+    });
+  }
+
   test('validates advanced settings and carries the seeded preview into play', async ({ page }) => {
     await open(page, { remoteName: 'Vale' });
     await fillMatch(page, { mode: 'tag', seed: 'tag1' });

@@ -274,6 +274,23 @@ describe('sceneAt: key at center', () => {
 });
 
 describe('sceneAt: fronts', () => {
+  it('keeps the Tag front position and replaces its arrival estimate when the match ends', () => {
+    for (const maxRounds of [4, 5]) {
+      const m = match({ mode: 'tag', w: 5, h: 5, seed: 'tag1', tag: { window: 10, finalTurn: 30, maxRounds } });
+      run(m, { C: 'SWIH', P: 'WSIH' });
+
+      const stopped = maxRounds === 4;
+      assert.equal(m.outcome().status, stopped ? 'won' : 'running');
+      assert.deepEqual(sceneAt(named(m, 'P'), 2, 0, false).fronts, [
+        { key: 'C#0', color: 'C', x: 3, y: 3, nth: 0, text: stopped ? 'tag stopped at world turn 2' : 'reaches you in 1 turn' }
+      ]);
+      assert.deepEqual(sceneAt(named(m, 'C'), 2, 0, false).fronts, [
+        { key: 'C#0', color: 'C', x: 3, y: 3, nth: 0,
+          text: stopped ? 'tag stopped at world turn 2' : "reaches Purple's last visible body in 1 turn" }
+      ]);
+    }
+  });
+
   it('keys a front by its tape event rather than the world turn it sits on', () => {
     const m = match({ mode: 'bootstrap' });
     run(m, RECORDED_BODY_STEAL);
